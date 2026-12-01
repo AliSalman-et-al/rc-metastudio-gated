@@ -29,6 +29,7 @@ jobs:
       - name: Drive the staging endpoint with real Qt
         shell: bash
         env:
+          RCMS_QT6_BUILD_ROOT: ${{ github.workspace }}/build/qt6-verification
           RCMS_STAGING_URL: ${{ vars.RCMS_STAGING_URL }}
           RCMS_STAGING_PUBLIC_KEY: ${{ vars.RCMS_STAGING_PUBLIC_KEY }}
           RCMS_STAGING_ADMIN_TOKEN: ${{ secrets.RCMS_STAGING_ADMIN_TOKEN }}
