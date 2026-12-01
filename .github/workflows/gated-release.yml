@@ -146,6 +146,7 @@ jobs:
         run: uv run --no-project python scripts/macos_build_cache.py arm64
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         if: steps.mac-cache.outputs.sdk != ''
+        id: mac-qt-cache
         with:
           path: build/macos-qt-source/install
           key: gated-macos-qt-${{ steps.mac-cache.outputs.sdk }}
@@ -156,6 +157,9 @@ jobs:
           key: gated-macos-pyqt-${{ steps.mac-cache.outputs.wheel }}
       - name: Build macOS candidate
         if: runner.os == 'macOS'
+        env:
+          RCMS_RUNNER_LABEL: ${{ matrix.runner }}
+          RCMS_MACOS_QT_CACHE_HIT: ${{ steps.mac-qt-cache.outputs.cache-hit == 'true' && 'true' || 'false' }}
         run: bash scripts/package-macos.sh --architecture arm64 --artifact-name RCMetaStudio-macos-arm64
       - name: Import Developer ID and notarize macOS
         if: runner.os == 'macOS'
