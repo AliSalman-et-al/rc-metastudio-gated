@@ -1,0 +1,42 @@
+uv run --locked python scripts/build_qt6.py generate --build-root build/qt6-verification
+uv run --locked python -m activation.scripts.check_typing
+
+{
+  "command": [
+    "C:\\Users\\Ali-Salman\\Documents\\Code\\rc-metastudio-gated\\.venv\\Scripts\\python.exe",
+    "-m",
+    "ty",
+    "check",
+    "--python",
+    "C:\\Users\\Ali-Salman\\Documents\\Code\\rc-metastudio-gated\\.venv\\Scripts\\python.exe",
+    "--python-platform",
+    "win32",
+    "--extra-search-path",
+    "C:\\Users\\Ali-Salman\\Documents\\Code\\rc-metastudio-gated\\build\\qt6-verification\\generated\\rc_metastudio",
+    "--extra-search-path",
+    "C:\\Users\\Ali-Salman\\Documents\\Code\\rc-metastudio-gated\\build\\qt6-verification\\generated\\rc_metastudio\\forms",
+    "--extra-search-path",
+    ".",
+    "--extra-search-path",
+    "src/rc_metastudio",
+    "--extra-search-path",
+    "src",
+    "--extra-search-path",
+    "scripts",
+    "--extra-search-path",
+    "tests/python/gui",
+    "src/rc_metastudio",
+    "scripts",
+    "tests",
+    "r/RCMetaR/inst/qa",
+    ".agents/skills/verify-rcms/scripts",
+    "activation"
+  ],
+  "platform": "win32",
+  "exit_code": 0
+}
+
+stdout
+All checks passed!
+
+stderr

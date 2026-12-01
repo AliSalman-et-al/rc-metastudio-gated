@@ -1,0 +1,16 @@
+usage: rcms-admin.py issue [-h] [--json] [--yes] [--no-input] [--name NAME]
+                           [--email EMAIL] [--workshop WORKSHOP] [--csv CSV]
+                           [--out OUT]
+
+options:
+  -h, --help           show this help message and exit
+  --json               Write JSON to stdout.
+  --yes                Approve confirmations.
+  --no-input           Fail when a prompt is needed.
+  --name NAME          Student full name (1-100 chars). Use with --email and
+                       --workshop.
+  --email EMAIL        Student email address. Use with --name and --workshop.
+  --workshop WORKSHOP  Workshop label, e.g. 'March 2026' (1-80 chars).
+  --csv CSV            Path to UTF-8 CSV with headers: name,email,workshop.
+  --out OUT            Output CSV path (default: <input-stem>-keys.csv next to
+                       --csv).

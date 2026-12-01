@@ -1,0 +1,12 @@
+{
+  "name": "rcms-activation-worker",
+  "private": true,
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260504.1",
+    "typescript": "5.9.3",
+    "wrangler": "4.86.0"
+  }
+}

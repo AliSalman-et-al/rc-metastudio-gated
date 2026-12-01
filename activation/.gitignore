@@ -1,0 +1,13 @@
+*.csv
+*ledger*
+*.pem
+*.key
+*.p12
+*.pfx
+*.der
+*.pkcs8
+*.dev.vars*
+.env*
+*.secrets.json
+node_modules/
+.wrangler/

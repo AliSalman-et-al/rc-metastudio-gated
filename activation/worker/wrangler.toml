@@ -1,0 +1,69 @@
+name = "rcms-activation-local"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[vars]
+LOCAL_HTTP = "1"
+RCMS_SIGNING_KID = "rcms-2026-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rcms-activation-local"
+database_id = "00000000-0000-4000-8000-000000000001"
+
+[[ratelimits]]
+name = "RATE_LIMIT"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "ADMIN_RATE_LIMIT"
+namespace_id = "1011"
+simple = { limit = 120, period = 60 }
+
+[env.staging]
+name = "rcms-activation-staging"
+
+[env.staging.vars]
+RCMS_SIGNING_KID = "rcms-2026-01"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "rcms-activation-staging"
+database_id = "595fe307-6c2a-41d1-a7ea-2d3d7bbd9260"
+
+[[env.staging.ratelimits]]
+name = "RATE_LIMIT"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "ADMIN_RATE_LIMIT"
+namespace_id = "1012"
+simple = { limit = 120, period = 60 }
+
+[env.production]
+name = "rcms-activation"
+
+[env.production.vars]
+RCMS_SIGNING_KID = "rcms-2026-01"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "rcms-activation-production"
+database_id = "fa68b663-6ad3-4003-b81c-ba60acc28c12"
+
+[[env.production.ratelimits]]
+name = "RATE_LIMIT"
+namespace_id = "1003"
+simple = { limit = 30, period = 60 }
+
+[[env.production.ratelimits]]
+name = "ADMIN_RATE_LIMIT"
+namespace_id = "1013"
+simple = { limit = 120, period = 60 }

@@ -1,0 +1,14 @@
+C:\Users\Ali-Salman\Documents\Code\rc-metastudio-gated\.tmp\actionlint\actionlint.exe -version
+1.7.8
+installed by downloading from release page
+built with go1.25.2 compiler for windows/amd64
+C:\Users\Ali-Salman\Documents\Code\rc-metastudio-gated\.tmp\actionlint\actionlint.exe .github\workflows\gated-release.yml .github\workflows\gated-staging-e2e.yml .github\workflows\gated-upstream-sync.yml
+bash -n passed on 16 workflow run blocks.
+Token detection outputs configured=true only for a present token.
+missing: create Configure the upstream sync token (exit 1)
+missing: patch repos/example/downstream/issues/27 (exit 1)
+conflict: create Resolve upstream sync conflict (exit 1)
+conflict: patch repos/example/downstream/issues/27 (exit 1)
+rejected: create Upstream sync could not push to master (exit 1)
+rejected: patch repos/example/downstream/issues/27 (exit 1)
+success: push attempted, no issue operation (exit 0)

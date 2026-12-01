@@ -1,0 +1,240 @@
+[
+  {
+    "audit_id": 34,
+    "actor": "owner",
+    "action": "admin_list",
+    "target": null,
+    "at": "2026-12-01T16:42:58.448Z"
+  },
+  {
+    "audit_id": 33,
+    "actor": "owner",
+    "action": "admin_remove",
+    "target": "Second Admin",
+    "at": "2026-12-01T16:42:52.878Z"
+  },
+  {
+    "audit_id": 32,
+    "actor": "First Admin",
+    "action": "resolve",
+    "target": null,
+    "at": "2026-12-01T16:42:48.981Z"
+  },
+  {
+    "audit_id": 31,
+    "actor": "First Admin",
+    "action": "issue",
+    "target": "BRUFKEKEE943",
+    "at": "2026-12-01T16:42:48.637Z"
+  },
+  {
+    "audit_id": 30,
+    "actor": "First Admin",
+    "action": "list",
+    "target": null,
+    "at": "2026-12-01T16:42:48.329Z"
+  },
+  {
+    "audit_id": 29,
+    "actor": "Second Admin",
+    "action": "issue_existing",
+    "target": "D3KGVHD8YHR9",
+    "at": "2026-12-01T16:42:48.026Z"
+  },
+  {
+    "audit_id": 28,
+    "actor": "First Admin",
+    "action": "issue",
+    "target": "D3KGVHD8YHR9",
+    "at": "2026-12-01T16:42:47.849Z"
+  },
+  {
+    "audit_id": 27,
+    "actor": "First Admin",
+    "action": "find",
+    "target": null,
+    "at": "2026-12-01T16:42:47.536Z"
+  },
+  {
+    "audit_id": 26,
+    "actor": "First Admin",
+    "action": "issue_existing",
+    "target": "PGCBPG27BMZ6",
+    "at": "2026-12-01T16:42:46.631Z"
+  },
+  {
+    "audit_id": 25,
+    "actor": "First Admin",
+    "action": "issue_existing",
+    "target": "VM9JL3MSHVAH",
+    "at": "2026-12-01T16:42:46.631Z"
+  },
+  {
+    "audit_id": 24,
+    "actor": "First Admin",
+    "action": "issue",
+    "target": "PGCBPG27BMZ6",
+    "at": "2026-12-01T16:42:46.012Z"
+  },
+  {
+    "audit_id": 23,
+    "actor": "First Admin",
+    "action": "issue",
+    "target": "VM9JL3MSHVAH",
+    "at": "2026-12-01T16:42:46.012Z"
+  },
+  {
+    "audit_id": 22,
+    "actor": "First Admin",
+    "action": "request_failed",
+    "target": null,
+    "at": "2026-12-01T16:42:45.679Z"
+  },
+  {
+    "audit_id": 21,
+    "actor": "First Admin",
+    "action": "show_key",
+    "target": "VLZRTU67MPVH",
+    "at": "2026-12-01T16:42:45.381Z"
+  },
+  {
+    "audit_id": 20,
+    "actor": "First Admin",
+    "action": "resolve",
+    "target": "VLZRTU67MPVH",
+    "at": "2026-12-01T16:42:45.338Z"
+  },
+  {
+    "audit_id": 19,
+    "actor": "First Admin",
+    "action": "show_key",
+    "target": "VLZRTU67MPVH",
+    "at": "2026-12-01T16:42:44.791Z"
+  },
+  {
+    "audit_id": 18,
+    "actor": "First Admin",
+    "action": "resolve",
+    "target": "VLZRTU67MPVH",
+    "at": "2026-12-01T16:42:44.762Z"
+  },
+  {
+    "audit_id": 17,
+    "actor": "First Admin",
+    "action": "show_key",
+    "target": "VLZRTU67MPVH",
+    "at": "2026-12-01T16:42:44.450Z"
+  },
+  {
+    "audit_id": 16,
+    "actor": "First Admin",
+    "action": "resolve",
+    "target": "VLZRTU67MPVH",
+    "at": "2026-12-01T16:42:44.389Z"
+  },
+  {
+    "audit_id": 15,
+    "actor": "First Admin",
+    "action": "show_key",
+    "target": "VLZRTU67MPVH",
+    "at": "2026-12-01T16:42:44.112Z"
+  },
+  {
+    "audit_id": 14,
+    "actor": "First Admin",
+    "action": "resolve",
+    "target": "VLZRTU67MPVH",
+    "at": "2026-12-01T16:42:44.069Z"
+  },
+  {
+    "audit_id": 13,
+    "actor": "First Admin",
+    "action": "find",
+    "target": null,
+    "at": "2026-12-01T16:42:43.550Z"
+  },
+  {
+    "audit_id": 12,
+    "actor": "First Admin",
+    "action": "issue",
+    "target": "VLZRTU67MPVH",
+    "at": "2026-12-01T16:42:43.245Z"
+  },
+  {
+    "audit_id": 11,
+    "actor": "First Admin",
+    "action": "list",
+    "target": null,
+    "at": "2026-12-01T16:42:42.425Z"
+  },
+  {
+    "audit_id": 10,
+    "actor": "First Admin",
+    "action": "whoami",
+    "target": null,
+    "at": "2026-12-01T16:42:41.335Z"
+  },
+  {
+    "audit_id": 9,
+    "actor": "Second Admin",
+    "action": "whoami",
+    "target": null,
+    "at": "2026-12-01T16:42:40.853Z"
+  },
+  {
+    "audit_id": 8,
+    "actor": "owner",
+    "action": "admin_list",
+    "target": null,
+    "at": "2026-12-01T16:42:36.667Z"
+  },
+  {
+    "audit_id": 7,
+    "actor": "owner",
+    "action": "admin_list",
+    "target": null,
+    "at": "2026-12-01T16:42:28.842Z"
+  },
+  {
+    "audit_id": 6,
+    "actor": "Second Admin",
+    "action": "whoami",
+    "target": null,
+    "at": "2026-12-01T16:42:25.029Z"
+  },
+  {
+    "audit_id": 5,
+    "actor": "Second Admin",
+    "action": "whoami",
+    "target": null,
+    "at": "2026-12-01T16:42:24.664Z"
+  },
+  {
+    "audit_id": 4,
+    "actor": "owner",
+    "action": "admin_add",
+    "target": "Second Admin",
+    "at": "2026-12-01T16:42:24.129Z"
+  },
+  {
+    "audit_id": 3,
+    "actor": "First Admin",
+    "action": "whoami",
+    "target": null,
+    "at": "2026-12-01T16:42:19.178Z"
+  },
+  {
+    "audit_id": 2,
+    "actor": "First Admin",
+    "action": "whoami",
+    "target": null,
+    "at": "2026-12-01T16:42:18.776Z"
+  },
+  {
+    "audit_id": 1,
+    "actor": "owner",
+    "action": "admin_add",
+    "target": "First Admin",
+    "at": "2026-12-01T16:42:18.294Z"
+  }
+]
