@@ -1,0 +1,33 @@
+
+ ⛅️ wrangler 4.86.0 (update available 4.170.0)
+──────────────────────────────────────────────
+Resource location: local
+
+Use --remote if you want to access the remote instance.
+
+Migrations to be applied:
+┌─────────────────────┐
+│ name                │
+├─────────────────────┤
+│ 0001_activation.sql │
+└─────────────────────┘
+? About to apply 1 migration(s)
+Your database may not be available to serve requests during the migration, continue?
+🤖 Using fallback value in non-interactive context: yes
+🌀 Executing on local database rcms-activation-local (00000000-0000-4000-8000-000000000001) from ..\d1\v3\d1:
+🌀 To execute on your remote database, add a --remote flag to your wrangler command.
+🚣 3 commands executed successfully.
+┌─────────────────────┬────────┐
+│ name                │ status │
+├─────────────────────┼────────┤
+│ 0001_activation.sql │ ✅     │
+└─────────────────────┴────────┘
+CLI issued, regenerated, found and queried keys. Ledger output contains no activation keys.
+Qt activation verified the Worker signature and saved a usable offline license.
+Discarded response followed by same-device retry yielded byte-identical envelopes. Second device denied.
+CLI reset permitted a replacement. CLI revoke denied future redemption.
+Concurrent different-device claims returned [200, 403].
+Rejected tampered payload, tampered signature, wrong device, unknown kid and independently signed wrong product.
+Fresh Python process accepted the local license with the activation endpoint down.
+Gated entry forwarded the first automation argument to the upstream runtime probe.
+Fresh launch displayed the activation dialog: source-dialog.png

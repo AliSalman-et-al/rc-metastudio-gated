@@ -1,0 +1,50 @@
+name: Gated staging activation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    if: vars.RCMS_STAGING_URL != '' && vars.RCMS_STAGING_PUBLIC_KEY != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: ./.github/actions/setup-rcms
+        with:
+          qt-rcc: 'true'
+      - name: Linux Qt dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - name: Strict typing
+        run: |
+          uv run --locked python scripts/build_qt6.py generate --build-root build/qt6-verification
+          uv run --locked python -m activation.scripts.check_typing
+      - name: Drive the staging endpoint with real Qt
+        shell: bash
+        env:
+          RCMS_STAGING_URL: ${{ vars.RCMS_STAGING_URL }}
+          RCMS_STAGING_PUBLIC_KEY: ${{ vars.RCMS_STAGING_PUBLIC_KEY }}
+          RCMS_STAGING_HMAC_SECRET_B64: ${{ secrets.RCMS_STAGING_HMAC_SECRET_B64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/activation-staging
+          if [[ -z "$RCMS_STAGING_HMAC_SECRET_B64" ]]; then
+            echo 'Staging HMAC secret absent; activation skipped.' | tee artifacts/activation-staging/result.log
+            exit 0
+          fi
+          echo 'uv run --locked python -m activation.tests.local_e2e --staging' | tee artifacts/activation-staging/result.log
+          uv run --locked python -m activation.tests.local_e2e --staging 2>&1 | tee -a artifacts/activation-staging/result.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: staging-${{ matrix.runner }}
+          path: |
+            artifacts/activation-staging/
+            artifacts/verification/typing/

@@ -1,0 +1,43 @@
+name: Gated upstream sync
+
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: gated-master-sync
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: github.repository == 'AliSalman-et-al/rc-metastudio-gated'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Merge upstream master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/AliSalman-et-al/rc-metastudio.git master
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git merge --no-edit FETCH_HEAD; then
+            git push origin HEAD:master
+          else
+            upstream="$(git rev-parse FETCH_HEAD)"
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            test -n "$conflicts"
+            gh issue create --title "Resolve upstream sync conflict" --body "$(printf \
+              'Merging upstream master %s into downstream master %s conflicted.\n\n%s\n\nRun: %s/%s/actions/runs/%s' \
+              "$upstream" "$(git rev-parse HEAD)" "$conflicts" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+            git merge --abort
+          fi
