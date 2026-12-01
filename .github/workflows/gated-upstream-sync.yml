@@ -22,6 +22,7 @@ jobs:
         with:
           ref: master
           fetch-depth: 0
+          token: ${{ secrets.RCMS_UPSTREAM_SYNC_TOKEN || github.token }}
       - name: Merge upstream master
         env:
           GH_TOKEN: ${{ github.token }}
@@ -30,10 +31,16 @@ jobs:
           git fetch --no-tags https://github.com/AliSalman-et-al/rc-metastudio.git master
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          before="$(git rev-parse HEAD)"
+          upstream="$(git rev-parse FETCH_HEAD)"
           if git merge --no-edit FETCH_HEAD; then
-            git push origin HEAD:master
+            if ! git push origin HEAD:master; then
+              gh issue create --title "Upstream sync could not push to master" --body "$(printf \
+                'Merging upstream master %s into downstream master %s succeeded locally, but the push was rejected.\n\nRun: %s/%s/actions/runs/%s' \
+                "$upstream" "$before" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+              exit 1
+            fi
           else
-            upstream="$(git rev-parse FETCH_HEAD)"
             conflicts="$(git diff --name-only --diff-filter=U)"
             test -n "$conflicts"
             gh issue create --title "Resolve upstream sync conflict" --body "$(printf \

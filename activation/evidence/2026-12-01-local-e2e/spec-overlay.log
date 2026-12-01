@@ -1,3 +1,4 @@
 rc-metastudio.spec: v0.7.1 overlay resolves activation.entry through the repository root
 rc-metastudio-macos.spec: v0.7.1 overlay resolves activation.entry through the repository root
 rc-metastudio-linux.spec: v0.7.1 overlay resolves activation.entry through the repository root
+The v0.7.1 activation overlay bundle fetched into a shallow build checkout and resolved to the exact release source commit.
