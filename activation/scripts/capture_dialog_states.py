@@ -181,11 +181,12 @@ def capture(output: Path, mode: str) -> None:
                 app.processEvents()
                 assert dlg.height() == empty_height
 
+            dlg.key.setText(KEY)
             submit("valid")
             wait_for_completion()
             assert dlg.status.text() == "Activated. Starting RC MetaStudio…"
             assert not dlg.status.property("rcmsInlineError")
-            assert not dlg.key.isEnabled() and not dlg.key.text()
+            assert not dlg.key.isEnabled() and dlg.key.text() == KEY
             assert not dlg.submit.isEnabled() and not dlg.cancel.isEnabled()
             assert client.valid_license(path.read_bytes(), DEVICE, trusted)
             shot("13-success", dlg)

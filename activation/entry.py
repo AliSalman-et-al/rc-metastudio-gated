@@ -112,7 +112,8 @@ class ActivationDialog(QDialog):
 
         separator = QFrame()
         separator.setFrameShape(QFrame.Shape.HLine)
-        separator.setFrameShadow(QFrame.Shadow.Sunken)
+        separator.setFixedHeight(1)
+        separator.setStyleSheet("border: none; background-color: palette(mid);")
         layout.addWidget(separator)
 
         footer = QVBoxLayout()
@@ -219,7 +220,7 @@ class ActivationDialog(QDialog):
         self.submit.setText("Activate")
         if error is None:
             self.cancel.setEnabled(False)
-            self.key.clear()
+            self.key.setClearButtonEnabled(False)
             self._set_status("Activated. Starting RC MetaStudio…")
             QTimer.singleShot(500, self.accept)
             return
