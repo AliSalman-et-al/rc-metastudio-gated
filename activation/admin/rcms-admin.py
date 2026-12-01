@@ -159,6 +159,7 @@ class Client:
         request = Request(self.url + "/v1/admin/" + route, headers={
             "Authorization": "Bearer " + self.token,
             "Content-Type": "application/json",
+            "User-Agent": "RCMetaStudio-Admin",
         }, data=None if route == "whoami" else json.dumps(data, ensure_ascii=False).encode("utf-8"))
         try:
             with self.opener.open(request, timeout=20) as reply:

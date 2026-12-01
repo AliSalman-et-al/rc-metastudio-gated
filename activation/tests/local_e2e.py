@@ -48,7 +48,7 @@ def encode(data: bytes) -> str:
 def post(url: str, body: dict[str, object]) -> tuple[int, bytes]:
     request = Request(
         url, data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "User-Agent": "RCMetaStudio-Activation-Test"},
     )
     try:
         with urlopen(request, timeout=10) as reply:

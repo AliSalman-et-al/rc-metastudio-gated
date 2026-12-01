@@ -40,7 +40,13 @@ def execute(environment: str | None, sql: str, *, roster: bool = False) -> list[
     # Wrangler diagnostics may contain SQL. Emit only fixed messages and public result fields.
     if result.returncode != 0:
         raise RuntimeError("D1 rejected the command. Check your Wrangler login, migrations, and admin name.")
-    return json.loads(result.stdout)
+    output = result.stdout
+    if environment and not roster:
+        # Remote file ingestion writes progress to stdout before its JSON array.
+        _, progress_separator, payload = output.partition(b"\n[\n")
+        if progress_separator:
+            output = b"[\n" + payload
+    return json.loads(output)
 
 
 def main() -> int:

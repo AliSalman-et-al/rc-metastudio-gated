@@ -75,6 +75,8 @@ Install Node.js 20 or later, Python and GitHub CLI. Keep Worker secret backups e
 6. Run `python activation/scripts/apple_secrets.py` from a private terminal. It prompts for six values and sends them to this repository via `gh secret set` on stdin. The certificate prompt accepts base64 or a .p12 path. Leave the keychain password empty to generate it. Use `--dry-run` to list the names and destination.
 7. In GitHub's fine-grained personal access token settings, name the token `rcms-gated-upstream-sync`, select `AliSalman-et-al` as the resource owner, and restrict it to `rc-metastudio-gated`. Grant **Contents**, **Workflows** and **Issues** read/write access. Choose the longest expiration allowed by the owner and record it in this runbook. Save the token in the downstream repository's **Settings → Secrets and variables → Actions** as `RCMS_UPSTREAM_SYNC_TOKEN`. The sync workflow uses its GitHub Actions token to report issues. [Creating a fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
 
+The current `rcms-gated-upstream-sync` token expires on **December 1, 2027**. Rotate it before that date and verify a manual sync run.
+
 ### Add, list or remove admins
 
 Run these commands from the downstream checkout with the owner's Wrangler login. Add each admin individually.
