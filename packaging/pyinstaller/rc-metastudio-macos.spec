@@ -20,8 +20,9 @@ generated_ui_modules = collection_module.pyinstaller_module_entries(qt6_build_ro
 direct_r_marker = repo_root / "packaging" / "pyinstaller" / "direct-r-spike.marker"
 
 a = Analysis(
-    [str(app_source / "__main__.py")],
+    [str(repo_root / "activation" / "entry.py")],
     pathex=[
+        str(repo_root),
         str(app_source),
         str(app_source / "forms"),
     ],
