@@ -1,1 +1,1 @@
-"""Offline licenses for gated RC MetaStudio distributions."""
+"""Activation and renewable licenses for gated RC MetaStudio distributions."""

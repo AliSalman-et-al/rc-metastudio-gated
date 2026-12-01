@@ -1,14 +1,26 @@
+
+RCMS_ADMIN_TOKEN=[hidden]
 1
 1
 Guided Student
 wrong-email
 guided@example.test
 June 2026
+1
 2
+& "C:\Users\ALI-SA~1\AppData\Local\Temp\rcms-activation-mlf0sh9e\guided-laptop\guided-students.csv"
+
+2
+guided@example.test
+3
 guided@example.test
 4
 guided@example.test
-n
+y
+5
+guided@example.test
+revoke
 6
 June 2026
+7
 9

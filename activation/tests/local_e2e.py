@@ -345,7 +345,11 @@ export default {
 
                 machine(admin, env, "revoke", ids[0])
                 assert machine(admin, env, "show-key", ids[0])["revoked_at"]
-                machine(admin, env, "reset", ids[0], code=6)
+                refused = machine(admin, env, "reset", ids[0], code=6)
+                assert refused["error"] == (
+                    "This key is revoked and cannot be moved to a new computer. "
+                    "Issue a new key if the student needs access."
+                )
                 assert redeem(url(day8), keys[0], device)[0] == 403
                 assert renew_request(url(day8), stored)[0] == 403
                 day16 = day8 + timedelta(days=8)
@@ -389,8 +393,13 @@ export default {
                 assert redeem(url(issued), keys[2], FIRST + "\n")[0] == 400
                 assert redeem(url(issued), keys[2] + " " * 2048, FIRST)[0] == 400
                 assert_rejections(stored, device, trusted, pkcs8)
+                capture_time = issued + timedelta(days=31)
+                status, capture_renewed = renew_request(url(capture_time), fixture)
+                assert status == 200
+                assert valid_license(capture_renewed, FIRST, trusted, now=capture_time).state is LicenseState.VALID
                 (evidence / "interop.json").write_text(json.dumps({
                     "public_key_hex": trusted[KID].hex(), "device_id": FIRST, "envelope": json.loads(fixture),
+                    "renewed_envelope": json.loads(capture_renewed),
                 }, indent=2) + "\n", encoding="utf-8")
                 machine(admin, env, "reset", ids[2])
                 assert qt_activate(manager, url(issued), keys[2], device, license_file, trusted) is None

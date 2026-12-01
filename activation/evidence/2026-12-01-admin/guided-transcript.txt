@@ -1,78 +1,261 @@
-Signed in as First Admin
+[Scripted inputs are echoed at their prompts. The token stays hidden.]
+RC MetaStudio License Admin
+---------------------------
+No saved admin token was found next to this script.
+Set up your admin token now? [Y/n]
+Token: RCMS_ADMIN_TOKEN=[hidden]
+
+Token saved to C:\Users\Ali-Salman\AppData\Local\Temp\rcms-activation-mlf0sh9e\guided-laptop\.env. Signed in as Guided Admin.
+
+============================================================
+RC MetaStudio License Admin  |  Signed in as Guided Admin
+============================================================
 1. Issue keys
 2. Find a student
 3. Show a student's key again
 4. Move a student to a new computer
 5. Revoke a key
 6. List keys
-7. Recent activity
+7. Recent activity (last 20)
 8. Set up / change my token
 9. Quit
+Choose 1-9: 1
 
-Choose 1–9: Issue for 1. One student or 2. CSV file: Student name (e.g. Ada Student): Student email (e.g. ada@example.com): Enter an email like ada@example.com.
-Student email (e.g. ada@example.com): Workshop (e.g. March 2026): Subject: Your RC MetaStudio license key
+(Press Enter on a blank line to cancel.)
+Issue keys for:
+  1. One student
+  2. Bulk CSV file
+Choose 1 or 2 (Enter to cancel): 1
+Student name (e.g. Ada Student): Guided Student
+Student email (e.g. ada@example.com): wrong-email
+Enter an email like ada@example.com.
+Student email (e.g. ada@example.com): guided@example.test
+Workshop (e.g. March 2026): June 2026
+
+Note: Replace the download link placeholder before sending.
+To: guided@example.test
+--- Copy email below ---
+Subject: Your RC MetaStudio license key
 
 Hi Guided Student,
 
 Your RC MetaStudio license key is:
-RCMS-JFH7-38QY-K94T-GJVV-SUPL-USTY-7AFX
+RCMS-XEQ6-CYDU-94F9-U2S7-QLFS-LUM5-RWMN
 
-Download RC MetaStudio from [insert the RC MetaStudio download link].
-Each key activates one computer.
+1. Download RC MetaStudio from [insert the RC MetaStudio download link].
+2. Open RC MetaStudio and paste this key when asked to activate.
 
-If you need help, email contactresearchconsultancy@gmail.com.
+Each key activates one computer. If you move to a new computer or need help, email contactresearchconsultancy@gmail.com.
+--- End of email ---
 
-Signed in as First Admin
+============================================================
+RC MetaStudio License Admin  |  Signed in as Guided Admin
+============================================================
 1. Issue keys
 2. Find a student
 3. Show a student's key again
 4. Move a student to a new computer
 5. Revoke a key
 6. List keys
-7. Recent activity
+7. Recent activity (last 20)
 8. Set up / change my token
 9. Quit
+Choose 1-9: 1
 
-Choose 1–9: Search by name, email, workshop, or key ID: key_id       name            email                    workshop     status
-JFH738QYK94T Guided Student  guided@example.test      June 2026    unused
-Signed in as First Admin
+(Press Enter on a blank line to cancel.)
+Issue keys for:
+  1. One student
+  2. Bulk CSV file
+Choose 1 or 2 (Enter to cancel): 2
+Tip: You can drag the CSV file into this window (or right-click -> Copy as path on Windows).
+CSV file path: & "C:\Users\ALI-SA~1\AppData\Local\Temp\rcms-activation-mlf0sh9e\guided-laptop\guided-students.csv"
+Ready to issue keys for 2 student(s) from guided-students.csv.
+Workshops: July 2026, June 2026
+Output file: C:\Users\Ali-Salman\AppData\Local\Temp\rcms-activation-mlf0sh9e\guided-laptop\guided-students-keys.csv
+Proceed with issuing keys? [Y/n]
+
+Issued keys for 2 student(s): 2 new, 0 existing.
+Saved to: C:\Users\Ali-Salman\AppData\Local\Temp\rcms-activation-mlf0sh9e\guided-laptop\guided-students-keys.csv
+Keep this file private and do not share it with students.
+
+Next step: Email each student only their own key (copy-paste or mail merge
+using the name, email, and key columns from the saved CSV).
+Reminder: Replace the download link placeholder before emailing students.
+
+============================================================
+RC MetaStudio License Admin  |  Signed in as Guided Admin
+============================================================
 1. Issue keys
 2. Find a student
 3. Show a student's key again
 4. Move a student to a new computer
 5. Revoke a key
 6. List keys
-7. Recent activity
+7. Recent activity (last 20)
 8. Set up / change my token
 9. Quit
+Choose 1-9: 2
 
-Choose 1–9: Student email, key ID, or full key: Student: Guided Student
-Email: guided@example.test
+(Press Enter on a blank line to cancel.)
+Search by name, email, workshop, or key ID: guided@example.test
+
+Key ID       Name             Email                     Workshop       Status
+------------ ---------------- ------------------------- -------------- -------
+XEQ6CYDU94F9 Guided Student   guided@example.test       June 2026      unused
+
+1 key.
+
+============================================================
+RC MetaStudio License Admin  |  Signed in as Guided Admin
+============================================================
+1. Issue keys
+2. Find a student
+3. Show a student's key again
+4. Move a student to a new computer
+5. Revoke a key
+6. List keys
+7. Recent activity (last 20)
+8. Set up / change my token
+9. Quit
+Choose 1-9: 3
+
+(Press Enter on a blank line to cancel.)
+Student email, key ID, or full key: guided@example.test
+
+Student:  Guided Student
+Email:    guided@example.test
 Workshop: June 2026
-Key ID: JFH738QYK94T
-Move this student to a new computer? [y/N] Cancelled.
-Signed in as First Admin
+Key ID:   XEQ6CYDU94F9
+Status:   unused (not yet activated)
+Key:      RCMS-XEQ6-CYDU-94F9-U2S7-QLFS-LUM5-RWMN
+
+============================================================
+RC MetaStudio License Admin  |  Signed in as Guided Admin
+============================================================
 1. Issue keys
 2. Find a student
 3. Show a student's key again
 4. Move a student to a new computer
 5. Revoke a key
 6. List keys
-7. Recent activity
+7. Recent activity (last 20)
 8. Set up / change my token
 9. Quit
+Choose 1-9: 4
 
-Choose 1–9: Workshop (Enter for all): key_id       name            email                    workshop     status
-JFH738QYK94T Guided Student  guided@example.test      June 2026    unused
-Signed in as First Admin
+(Press Enter on a blank line to cancel.)
+Student email, key ID, or full key: guided@example.test
+Student:  Guided Student
+Email:    guided@example.test
+Workshop: June 2026
+Key ID:   XEQ6CYDU94F9
+Status:   unused (not yet activated)
+This unlinks the student's current computer so they can activate a new one with the same key.
+Move this student to a new computer? [y/N] y
+
+Reset complete. The student can activate their new computer with the same key.
+
+============================================================
+RC MetaStudio License Admin  |  Signed in as Guided Admin
+============================================================
 1. Issue keys
 2. Find a student
 3. Show a student's key again
 4. Move a student to a new computer
 5. Revoke a key
 6. List keys
-7. Recent activity
+7. Recent activity (last 20)
 8. Set up / change my token
 9. Quit
+Choose 1-9: 5
 
-Choose 1–9: Goodbye.
+(Press Enter on a blank line to cancel.)
+Student email, key ID, or full key: guided@example.test
+Student:  Guided Student
+Email:    guided@example.test
+Workshop: June 2026
+Key ID:   XEQ6CYDU94F9
+Status:   unused (not yet activated)
+WARNING: Revoking cannot be undone. The student's computer will lose access at its next renewal.
+Type 'revoke' to confirm (or press Enter to cancel): revoke
+
+Key revoked. The old computer loses access when it next renews.
+
+============================================================
+RC MetaStudio License Admin  |  Signed in as Guided Admin
+============================================================
+1. Issue keys
+2. Find a student
+3. Show a student's key again
+4. Move a student to a new computer
+5. Revoke a key
+6. List keys
+7. Recent activity (last 20)
+8. Set up / change my token
+9. Quit
+Choose 1-9: 6
+
+Workshop (Enter for all): June 2026
+
+Key ID       Name             Email                     Workshop       Status
+------------ ---------------- ------------------------- -------------- -------
+XDGSJN62FTCR Sam Student      sam@example.test          June 2026      unused
+XEQ6CYDU94F9 Guided Student   guided@example.test       June 2026      revoked
+
+2 keys.
+
+============================================================
+RC MetaStudio License Admin  |  Signed in as Guided Admin
+============================================================
+1. Issue keys
+2. Find a student
+3. Show a student's key again
+4. Move a student to a new computer
+5. Revoke a key
+6. List keys
+7. Recent activity (last 20)
+8. Set up / change my token
+9. Quit
+Choose 1-9: 7
+
+
+Time (UTC)       Admin                Action           Target
+---------------- -------------------- ---------------- ----------------------
+2026-12-01 16:43 Guided Admin         list
+2026-12-01 16:43 Guided Admin         revoke           XEQ6CYDU94F9
+2026-12-01 16:43 Guided Admin         resolve          XEQ6CYDU94F9
+2026-12-01 16:43 Guided Admin         reset            XEQ6CYDU94F9
+2026-12-01 16:43 Guided Admin         resolve          XEQ6CYDU94F9
+2026-12-01 16:43 Guided Admin         show_key         XEQ6CYDU94F9
+2026-12-01 16:43 Guided Admin         resolve          XEQ6CYDU94F9
+2026-12-01 16:43 Guided Admin         find
+2026-12-01 16:43 Guided Admin         issue            XDGSJN62FTCR
+2026-12-01 16:43 Guided Admin         issue            CUCJDTVFQ7KM
+2026-12-01 16:43 Guided Admin         issue            XEQ6CYDU94F9
+2026-12-01 16:43 Guided Admin         whoami
+2026-12-01 16:43 owner                admin_add        Guided Admin
+2026-12-01 16:43 First Admin          show_key         VLZRTU67MPVH
+2026-12-01 16:43 First Admin          resolve          VLZRTU67MPVH
+2026-12-01 16:43 First Admin          resolve          VLZRTU67MPVH
+2026-12-01 16:43 First Admin          list
+2026-12-01 16:43 First Admin          list
+2026-12-01 16:43 First Admin          list
+2026-12-01 16:43 First Admin          issue            D7KA9QN9NYF2
+
+Showing 20 events.
+
+============================================================
+RC MetaStudio License Admin  |  Signed in as Guided Admin
+============================================================
+1. Issue keys
+2. Find a student
+3. Show a student's key again
+4. Move a student to a new computer
+5. Revoke a key
+6. List keys
+7. Recent activity (last 20)
+8. Set up / change my token
+9. Quit
+Choose 1-9: 9
+
+Goodbye.

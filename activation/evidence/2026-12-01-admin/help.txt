@@ -1,0 +1,44 @@
+usage: rcms-admin.py [-h] [--json] [--yes] [--no-input]
+                     {issue,find,show-key,reset,revoke,list,activity,whoami,setup}
+                     ...
+
+Issue and manage RC MetaStudio license keys. Requires Python 3.10 or later.
+
+positional arguments:
+  {issue,find,show-key,reset,revoke,list,activity,whoami,setup}
+    issue               Issue a key for one student or bulk-issue from a CSV.
+    find                Search keys by name, email, workshop, or key ID.
+    show-key            Show a student's full license key again.
+    reset               Unlink a key's current computer so the student can
+                        activate a new one.
+    revoke              Permanently disable a license key (cannot be undone).
+    list                List all keys, or keys for one workshop.
+    activity            Show recent admin and owner audit events.
+    whoami              Verify your token and print your signed-in admin name.
+    setup               Prompt for your admin token, verify it, and save .env
+                        next to this script.
+
+options:
+  -h, --help            show this help message and exit
+  --json                Write JSON to stdout.
+  --yes                 Approve confirmations.
+  --no-input            Fail when a prompt is needed.
+
+Run with no subcommand to open the interactive menu.
+
+Environment / config:
+  RCMS_ADMIN_TOKEN  64-hex admin token (overrides .env next to this script)
+  RCMS_ADMIN_URL    Worker HTTPS origin (overrides default URL / .env)
+
+JSON output (--json):
+  Success writes one JSON object to stdout; diagnostics go to stderr.
+  List commands (find, list, activity) return {"rows": [...]}.
+  Errors write {"code": <int>, "error": "<msg>"} (+ "candidates" on exit 6).
+
+Exit codes:
+  0  Success (or interactive confirmation declined)
+  2  Usage, validation, file, or missing confirmation (--no-input) error
+  3  Missing, invalid, or removed admin token
+  4  Key not found
+  5  Network, rate limit, or service error
+  6  Conflict (e.g. revoked key) or ambiguous identifier

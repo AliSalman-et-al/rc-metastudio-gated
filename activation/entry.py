@@ -28,7 +28,8 @@ ICON = ":/misc/meta.png"
 KEY_PLACEHOLDER = "RCMS-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
 ACTIVATE = "Activate"
 ACTIVATING = "Activating…"
-SUBTITLE = "One-time setup. Works offline; checks in occasionally when you're online."
+CHECKING = "Checking…"
+SUBTITLE = "One-time setup. Works offline with occasional online checks."
 RECONNECTING = "Checking your license…"
 RETRY = "Try again"
 
@@ -52,6 +53,7 @@ class ActivationDialog(QDialog):
         self.manager = QNetworkAccessManager(self)
         self._reply: QNetworkReply | None = None
         self._rejected = False
+        self._renewing = False
         self._error_shown = False
 
         base_pt = max(9.0, self.font().pointSizeF())
@@ -120,7 +122,7 @@ class ActivationDialog(QDialog):
         layout.addLayout(key_group)
 
         privacy = QLabel(
-            "Activation sends only your license key and an anonymous device ID to link this computer. "
+            "Activation sends only your key and an anonymous device ID. Later checks send only your signed license. "
             "No personal or study data is sent."
         )
         privacy.setFont(secondary_font)
@@ -232,10 +234,12 @@ class ActivationDialog(QDialog):
         renewing = bool(self.expired) and not self.key.text().strip()
         if not renewing and not self.submit.isEnabled():
             return
+        self._renewing = renewing
         self.key.setEnabled(False)
         self.submit.setEnabled(False)
         status = RECONNECTING if renewing else ACTIVATING
-        self.submit.setText(RETRY if renewing else ACTIVATING)
+        self.submit.setText(CHECKING if renewing else ACTIVATING)
+        self.progress.setAccessibleName("Checking your license" if renewing else "Activating RC MetaStudio")
         self.setFocus()
         self._set_status(status, activating=True)
         if renewing:
@@ -261,14 +265,15 @@ class ActivationDialog(QDialog):
         self._reply = None
         if self._rejected:
             return
-        self.submit.setText(RETRY if self.expired and not self.key.text().strip() and error else ACTIVATE)
         if error is None:
             self.cancel.setEnabled(False)
             self.key.setClearButtonEnabled(False)
-            self._set_status("Activated. Starting RC MetaStudio…")
+            self._set_status("License confirmed. Starting RC MetaStudio…" if self._renewing
+                             else "Activated. Starting RC MetaStudio…")
             QTimer.singleShot(500, self.accept)
             return
 
+        self.submit.setText(RETRY if self.expired and not self.key.text().strip() else ACTIVATE)
         if error.kind is ErrorKind.DEVICE:
             self.key.setEnabled(False)
             self.submit.setEnabled(False)

@@ -53,9 +53,9 @@ def students(base_url: str, env: dict[str, str], scratch: Path, evidence: Path) 
         script = directory / CLI.name
         shutil.copyfile(CLI, script)
         if number == 0:
-            setup = cli(script, {**env, "RCMS_ADMIN_URL": base_url}, "setup", stdin=token + "\n")
+            setup = cli(script, {**env, "RCMS_ADMIN_URL": base_url}, "setup", stdin=f"RCMS_ADMIN_TOKEN={token}\n")
         else:
-            setup = cli(script, {**env, "RCMS_ADMIN_URL": base_url}, stdin=f"\n{token}\n9\n")
+            setup = cli(script, {**env, "RCMS_ADMIN_URL": base_url}, stdin=f"\nRCMS_ADMIN_TOKEN={token}\n9\n")
             assert "Set up your admin token now?" in setup.stdout
         assert setup.returncode == 0 and token not in setup.stdout + setup.stderr, setup.stderr
         assert machine(script, env, "whoami")["name"] == name
@@ -70,26 +70,34 @@ def students(base_url: str, env: dict[str, str], scratch: Path, evidence: Path) 
     assert machine(first_cli, env, "whoami")["name"] == names[0]
     machine(first_cli, {**env, "RCMS_ADMIN_TOKEN": "0" * 64}, "whoami", code=3)
     machine(first_cli, {**env, "RCMS_ADMIN_URL": "http://example.test"}, "whoami", code=2)
-    assert not machine(first_cli, env, "list")
+    assert machine(first_cli, env, "list") == {"rows": []}
+    machine(first_cli, env, "list", "--workshop", "", code=2)
     first = machine(first_cli, env, "issue", "--name", "Ada Student", "--email", "ada@example.test",
                     "--workshop", "March 2026")
     assert first["status"] == "new" and first["issued_by"] == names[0]
-    assert machine(first_cli, env, "find", "ada student")[0]["key_id"] == first["key_id"]
-    for ident in ("ada@example.test", first["key_id"], first["key"]):
+    assert machine(first_cli, env, "find", "ada student")["rows"][0]["key_id"] == first["key_id"]
+    for ident in ("ada@example.test", first["key_id"], first["key_id"][:4] + "-" + first["key_id"][4:], first["key"]):
         assert machine(first_cli, env, "show-key", ident)["key"] == first["key"]
     machine(first_cli, env, "show-key", "unknown@example.test", code=4)
 
     source = scratch / "students.csv"
-    source.write_text("NaMe,EMAIL,Workshop\nGrace Student,grace@example.test,March 2026\n"
+    source.write_text("NaMe,EMAIL,Workshop\nGrace Student,grace@example.test,March 2026\n\n,,\n"
                       "Lin Student,lin@example.test,March 2026\n", encoding="utf-8-sig")
     output = source.with_name("students-keys.csv")
-    batch = machine(first_cli, env, "issue", "--csv", str(source))
+    bulk = cli(first_cli, env, "--json", "--no-input", "issue", "--csv", str(source))
+    assert bulk.returncode == 0, bulk.stderr
+    assert "Issued keys for 2 student(s): 2 new, 0 existing." in bulk.stderr
+    batch = json.loads(bulk.stdout)
+    assert (batch["total"], batch["new"], batch["existing"]) == (2, 2, 0)
+    assert all(set(row) == {"key_id", "name", "email", "workshop", "key", "status", "issued_at", "issued_by"}
+               for row in batch["rows"])
     assert [row["status"] for row in batch["rows"]] == ["new", "new"]
     shutil.copyfile(source, evidence / "students-input.csv")
     shutil.copyfile(output, evidence / "students-keys.csv")
     machine(first_cli, env, "issue", "--csv", str(source), "--out", str(source), code=2)
     retry_path = scratch / "retry.csv"
     again = machine(first_cli, env, "issue", "--csv", str(source), "--out", str(retry_path))
+    assert (again["total"], again["new"], again["existing"]) == (2, 0, 2)
     assert [(row["key"], row["status"]) for row in again["rows"]] == [
         (row["key"], "existing") for row in batch["rows"]
     ]
@@ -104,7 +112,7 @@ def students(base_url: str, env: dict[str, str], scratch: Path, evidence: Path) 
     shutil.copyfile(bad, evidence / "students-invalid.csv")
     invalid = machine(first_cli, env, "issue", "--csv", str(bad), code=2)
     assert "Line 3" in invalid["error"] and "Line 4" in invalid["error"]
-    assert not machine(first_cli, env, "find", "valid@example.test")
+    assert machine(first_cli, env, "find", "valid@example.test") == {"rows": []}
     assert not bad.with_name("bad-keys.csv").exists()
 
     args = ("issue", "--name", "Shared Student", "--email", "shared@example.test", "--workshop", "April 2026")
@@ -112,7 +120,7 @@ def students(base_url: str, env: dict[str, str], scratch: Path, evidence: Path) 
         issued = list(pool.map(lambda script: machine(script, env, *args), scripts))
     assert {row["status"] for row in issued} == {"new", "existing"}
     assert issued[0]["key"] == issued[1]["key"]
-    assert len(machine(first_cli, env, "list", "--workshop", "April 2026")) == 1
+    assert len(machine(first_cli, env, "list", "--workshop", "April 2026")["rows"]) == 1
     machine(first_cli, env, "issue", "--name", "Ada Student", "--email", "ada@example.test", "--workshop", "May 2026")
     assert len(machine(first_cli, env, "show-key", "ada@example.test", code=6)["candidates"]) == 2
     for path in ("admins/list", "admins/add", "admins/remove", "whoami"):
@@ -128,7 +136,7 @@ def students(base_url: str, env: dict[str, str], scratch: Path, evidence: Path) 
     removed = machine(second_cli, env, "whoami", code=3)
     assert "ask the owner for a new token, then run setup" in removed["error"]
     assert names[1] not in owner(env, "list")
-    events = machine(first_cli, env, "activity", "--limit", "100")
+    events = machine(first_cli, env, "activity", "--limit", "100")["rows"]
     issued_actions = {(row["actor"], row["action"]) for row in events if row["target"] == issued[0]["key_id"]}
     assert issued_actions in (
         {(names[0], "issue"), (names[1], "issue_existing")},
@@ -144,26 +152,76 @@ def students(base_url: str, env: dict[str, str], scratch: Path, evidence: Path) 
     large_batch = machine(first_cli, env, "issue", "--csv", str(large))
     assert len(large_batch["rows"]) == 201 and {row["status"] for row in large_batch["rows"]} == {"new"}
     assert len({row["key"] for row in large_batch["rows"]}) == 201
-    assert len(machine(first_cli, env, "list", "--workshop", "Chunk workshop")) == 201
+    assert len(machine(first_cli, env, "list", "--workshop", "Chunk workshop")["rows"]) == 201
     print("A 201-row CSV issued in two requests, and listing returned all 201 keys across three pages.")
 
-    guided_input = ("1\n1\nGuided Student\nwrong-email\nguided@example.test\nJune 2026\n2\nguided@example.test\n"
-                    "4\nguided@example.test\nn\n6\nJune 2026\n9\n")
-    guided = subprocess.run(
-        [env.get("RCMS_ADMIN_TEST_PYTHON", sys.executable), str(first_cli)], input=guided_input, env=env, cwd=ROOT,
-        encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40,
-    )
-    assert guided.returncode == 0, guided.stdout
-    assert f"Signed in as {names[0]}" in guided.stdout
-    assert "Your RC MetaStudio license key" in guided.stdout and "Goodbye" in guided.stdout
-    assert "guided@example.test" in guided.stdout and "Move this student" in guided.stdout
-    assert "Enter an email like" in guided.stdout
-    (evidence / "guided-stdin.txt").write_text(guided_input, encoding="utf-8")
-    (evidence / "guided-transcript.txt").write_text(guided.stdout, encoding="utf-8")
-    print("Owner add/list/remove, two .env setups, environment precedence, JSON exits, BOM CSV replay, bad rows, "
-          "lookup, concurrent issuance and auditing, ambiguous email, absent admin endpoints and guided menu passed.")
+    declined = cli(first_cli, env, "--json", "revoke", first["key_id"], stdin="y\n")
+    assert declined.returncode == 0 and json.loads(declined.stdout) == {"cancelled": True}
+    assert "Type 'revoke' to confirm" in declined.stderr
+    assert not machine(first_cli, env, "show-key", first["key_id"])["revoked_at"]
+
+    guided_evidence(base_url, env, scratch, evidence)
+    print("Admin E2E passed: full token-line setup, owner lifecycle, JSON shapes/exits, CSV validation and replay, "
+          "concurrent issuance, audit, ambiguous lookup, typed revoke confirmation and guided menu.")
     return first_cli, [first["key"], *(row["key"] for row in batch["rows"])]
 
+
+
+def guided_evidence(base_url: str, env: dict[str, str], scratch: Path, evidence: Path) -> None:
+    directory = scratch / "guided-laptop"
+    directory.mkdir()
+    script = directory / CLI.name
+    shutil.copyfile(CLI, script)
+    token_line = next(line for line in owner(env, "add", "Guided Admin").splitlines()
+                      if line.startswith("RCMS_ADMIN_TOKEN="))
+    source = directory / "guided-students.csv"
+    source.write_text("name,email,workshop\nTess Student,tess@example.test,July 2026\n"
+                      "Sam Student,sam@example.test,June 2026\n", encoding="utf-8")
+    shutil.copyfile(source, evidence / source.name)
+    menu = "Choose 1-9: "
+    identifier = "Student email, key ID, or full key: "
+    email = "guided@example.test"
+    steps = (
+        ("Set up your admin token now? [Y/n] ", ""),
+        ("Token: ", token_line),
+        (menu, "1"), ("Choose 1 or 2 (Enter to cancel): ", "1"),
+        ("Student name (e.g. Ada Student): ", "Guided Student"),
+        ("Student email (e.g. ada@example.com): ", "wrong-email"),
+        ("Student email (e.g. ada@example.com): ", email),
+        ("Workshop (e.g. March 2026): ", "June 2026"),
+        (menu, "1"), ("Choose 1 or 2 (Enter to cancel): ", "2"),
+        ("CSV file path: ", f'& "{source}"'), ("Proceed with issuing keys? [Y/n] ", ""),
+        (menu, "2"), ("Search by name, email, workshop, or key ID: ", email),
+        (menu, "3"), (identifier, email),
+        (menu, "4"), (identifier, email), ("Move this student to a new computer? [y/N] ", "y"),
+        (menu, "5"), (identifier, email), ("Type 'revoke' to confirm (or press Enter to cancel): ", "revoke"),
+        (menu, "6"), ("Workshop (Enter for all): ", "June 2026"),
+        (menu, "7"), (menu, "9"),
+    )
+    command = [env.get("RCMS_ADMIN_TEST_PYTHON", sys.executable), "-u", str(script)]
+    result = subprocess.run(
+        command, input="".join(answer + "\n" for _, answer in steps), env={**env, "RCMS_ADMIN_URL": base_url},
+        cwd=ROOT, encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40,
+    )
+    assert result.returncode == 0 and token_line.split("=", 1)[1] not in result.stdout, result.stdout
+    for expected in (
+        "No saved admin token was found next to this script.", "Signed in as Guided Admin.",
+        "--- Copy email below ---", "Enter an email like", "Ready to issue keys for 2 student(s)",
+        "Workshops: July 2026, June 2026", "Issued keys for 2 student(s): 2 new, 0 existing.",
+        "Key:      RCMS-", "Reset complete.", "Key revoked.", "revoked", "Showing 20 events.", "Goodbye.",
+    ):
+        assert expected in result.stdout, (expected, result.stdout)
+    assert (directory / "guided-students-keys.csv").is_file()
+    shown_input = ["RCMS_ADMIN_TOKEN=[hidden]" if answer == token_line else answer for _, answer in steps]
+    (evidence / "guided-stdin.txt").write_text("\n".join(shown_input) + "\n", encoding="utf-8")
+    transcript = ["[Scripted inputs are echoed at their prompts. The token stays hidden.]\n"]
+    remaining = result.stdout
+    for (prompt, _), shown in zip(steps, shown_input, strict=True):
+        through_prompt, found, remaining = remaining.partition(prompt)
+        assert found, (prompt, remaining)
+        transcript.append(through_prompt + found + shown + "\n")
+    transcript.append(remaining)
+    (evidence / "guided-transcript.txt").write_text("".join(transcript), encoding="utf-8")
 
 def check_throttle(script: Path, env: dict[str, str], base: str) -> None:
     url = base + "/v1/admin/whoami"

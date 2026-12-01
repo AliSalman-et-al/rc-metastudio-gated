@@ -1,37 +1,40 @@
 # RC MetaStudio activation
 
+> **Issuing student keys?** Jump straight to [Admin quick start](#admin-quick-start).
+
 A gated release asks for an activation key on first use. It binds the key to an anonymous device fingerprint and stores a signed license in the user's local application data. The app starts offline for up to 30 days after a successful check-in. Once a check-in is at least seven days old, launch starts a renewal in the background. Students can keep using the same key and device as long as the license remains active. An OS reinstall or change in the OS device identifier can require a reset.
 
 The gate is a courtesy lock. Recipients can modify, build and redistribute the GPL-covered source under the upstream license. Each gated release tag points to the source used to build its packages, with an upstream tag commit as its parent. Include that source and the required GPL and other notices when distributing the binaries. The packaged upstream qualification commands retain their automation bypass.
 
 ## Admin quick start
 
-### Install Python and save the script
-
-- **Windows.** Get a Python 3.10 or newer installer from [Python for Windows](https://www.python.org/downloads/windows/). Run it, select **Add python.exe to PATH** if offered, and complete the installation. Open PowerShell and run `py --version`.
-- **macOS.** Get a Python 3.10 or newer macOS installer from [Python for macOS](https://www.python.org/downloads/macos/). Open the downloaded package and follow the installer. In Finder, open **Applications → Python 3.x** and double-click **Install Certificates.command**. Open Terminal and run `python3 --version`.
-
-Save [rcms-admin.py](https://raw.githubusercontent.com/AliSalman-et-al/rc-metastudio-gated/master/activation/admin/rcms-admin.py) in a private folder, for example `RCMS-License-Admin` in your home folder. If your GitHub account cannot download the file, ask the owner for a copy. Keep the folder out of shared or synced drives such as OneDrive, iCloud Drive or Google Drive.
-
-Open PowerShell or Terminal and use `cd` to enter that folder. On Windows, run `py rcms-admin.py setup`. On macOS, run `python3 rcms-admin.py setup`. Paste the token the owner sent, then press Enter. The token stays hidden while you paste it. Setup verifies your name and saves the token in `.env` beside the script. If the owner provided an additional URL setting, save that line in `.env` before running setup. If your token leaks, ask the owner to remove your old admin entry and add a new one, then run setup again.
-
-### Work with students
-
-Run `py rcms-admin.py` on Windows or `python3 rcms-admin.py` on macOS to open the menu. Check the **Signed in as** line before working with student records.
-
-1. To issue one key, choose **1 → One student** and enter their name, email and workshop. Copy the displayed subject and message into an email to that student.
-2. To issue several keys, fill in [students-example.csv](admin/students-example.csv) using the headers `name,email,workshop`. In Excel, save as **CSV UTF-8**. Choose **1 → CSV file** and enter the saved file's path. The script reports rows to fix before issuing any keys. It saves `students-keys.csv` alongside `students.csv`. Keep this output private and email each recipient only their own key.
-3. To move a student to a new computer, choose **4**, look up their email, and confirm the displayed student and workshop. They can use the same key on the replacement computer.
-4. To permanently revoke a key, choose **5**, look up the student, and confirm the displayed student and workshop.
-5. Use **2** to search by name, email, workshop or key ID, and **3** to show a key again.
-
-If the same email has several workshop or replacement keys, choose the right record from the list. To retry interrupted bulk issuance, use the original input. The service returns the same active keys as `existing`. Choose a new output file or approve replacing the earlier one.
+1. **Install Python.** Use Python 3.10 or newer.
+   - **Windows.** Download [Python for Windows](https://www.python.org/downloads/windows/). In the installer, tick **Add python.exe to PATH**.
+   - **macOS.** Download [Python for macOS](https://www.python.org/downloads/macos/). After installing, run **Install Certificates.command** in **Applications / Python 3.x**.
+2. **Save the tool in a private, non-synced folder.** Right-click the [raw rcms-admin.py link](https://raw.githubusercontent.com/AliSalman-et-al/rc-metastudio-gated/master/activation/admin/rcms-admin.py) and choose **Save Link As...**. Make sure the filename ends in `.py` and avoid `.py.txt`. Keep the folder outside OneDrive, iCloud Drive, Google Drive and other shared or synced folders. If the link is unavailable to your account, ask the owner for a copy.
+3. **Open the tool and enter the token.**
+   - **Windows.** Double-click `rcms-admin.py`, or right-click the folder, choose **Open in Terminal**, and run `py rcms-admin.py`.
+   - **macOS.** Open Terminal to run the script. Avoid double-clicking it. Type `python3` followed by a space, drag `rcms-admin.py` into Terminal, and press Return.
+   - Paste the token or the full `RCMS_ADMIN_TOKEN=...` line when prompted. Characters stay hidden while you paste. On Windows, use right-click or Ctrl+V to paste. If the owner gave you an additional URL setting, save that line in `.env` beside the script before setup.
+   - If your token leaks, ask the owner for a new one and choose **8. Set up / change my token**.
+4. **Work with students.**
+   - **Issue one.** Choose **1. Issue keys**, then **1. One student**. Enter their name, email and workshop. Copy the subject and message between the email markers.
+   - **Bulk CSV.** Fill out [students-example.csv](admin/students-example.csv). In Excel, choose **Save As / CSV UTF-8**. In the tool, choose **1. Issue keys**, then **2. Bulk CSV file**, and drag in the file. Review the summary and confirm. Keep the output CSV private. Email each student only their own key and never attach the CSV to a group email. Rerunning the input CSV safely returns existing active keys for the same email and workshop.
+   - **Find or show a key again.** Use **2. Find a student** to search and **3. Show a student's key again** to retrieve their key. If several keys match, the tool shows the status for each one.
+   - **Move to a new computer.** Choose **4**, verify the student and workshop, and confirm with `y`. The student can use the same key on the new computer.
+   - **Revoke.** Choose **5**, verify the student and workshop, and type `revoke` to confirm. Revocation cannot be undone.
 
 ### Run subcommands from scripts
 
 `RCMS_ADMIN_TOKEN` and `RCMS_ADMIN_URL` in the process environment override the settings in the script's adjacent `.env`. That file accepts `KEY=VALUE`, comments starting with `#`, optional single or double quotes and a UTF-8 BOM. The URL defaults to the Worker origin set by the owner in the script. Use HTTPS or use HTTP on `127.0.0.1` or `::1` for local tests. Supply credentials through the environment or `.env`.
 
-Use `--json` for one JSON result on stdout and messages on stderr. In an error result, `code` is the exit code, `error` explains the next step, and ambiguity adds `candidates`. Use `--no-input` to fail when a prompt is needed and `--yes` to approve confirmations, including replacing an existing output file. Use key IDs in shell commands to keep full keys out of shell history.
+Use `--json` for one JSON object on stdout and diagnostics on stderr. Run `--help` for the command list and `<command> --help` for arguments. Use `--no-input` to fail when a prompt is needed and `--yes` to approve confirmations, including replacing an existing output file. Use key IDs in shell commands to keep full keys out of shell history.
+
+- `find`, `list` and `activity` return `{"rows": [...]}`.
+- `issue` returns one key record for a single student. Bulk issuance returns `output`, `total`, `new`, `existing` and `rows`. Each row contains `key_id`, `name`, `email`, `workshop`, `key`, `status`, `issued_at` and `issued_by`.
+- `show-key` returns the key record with the full `key`. `reset` and `revoke` return `key_id`, `action`, `name`, `email` and `workshop`.
+- `whoami` returns `name`. `setup` returns `name` and `env_path`.
+- A declined confirmation returns `{"cancelled": true}`. Errors return `code` and `error`. Ambiguous identifiers also return `candidates`.
 
 ```text
 python rcms-admin.py --json --no-input whoami

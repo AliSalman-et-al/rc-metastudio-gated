@@ -4,6 +4,7 @@ Read the relevant feature before driving it. Start each scenario in the fresh ap
 
 | Feature | Real desktop scenarios | Additional paths requiring targeted coverage |
 | --- | --- | --- |
+| Downstream activation | `activation.tests.local_e2e` drives the local Worker, D1, Qt activation and renewal, and the admin CLI. See the [renewal evidence](../../../../activation/evidence/2026-12-01-renewal/README.md) and [admin evidence](../../../../activation/evidence/2026-12-01-admin/README.md). | Packaged startup, macOS and Linux rendering, terminal TTY behavior, and deployed Worker verification |
 | [HR and IRR](ratios.md) | `ratios-hr`, `ratios-irr`: wizard, compact inputs, CSV/persistence, all main analyses, public numerical comparisons, plot editors/decoded exports; `ratios-samples`: bundled metadat data, fits and persistence | Remaining moderator shapes/options; earlier CSV entry points; native DPI and release qualification |
 | [Projects, editing, and import](projects.md) | `editing`, `csv`, `xlsx-import`, `rm5-import`, all `analysis-data-*`, `project-structure`, `project-table-covariates`, `project-shell` | Native file pickers, shortcut/startup variants and remaining close/save prompt routes |
 | [Meta-analysis](analysis.md) | Sample and `analysis-*` scenarios; `options-*`; authority matrix; current-source R-stack | Missing-data confirmations, reference levels, unsupported-combination recovery, remaining parameter combinations |

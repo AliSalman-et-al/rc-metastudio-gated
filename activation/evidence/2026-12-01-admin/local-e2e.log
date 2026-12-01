@@ -23,7 +23,7 @@ Your database may not be available to serve requests during the migration, conti
 │ 0001_activation.sql │ ✅     │
 └─────────────────────┴────────┘
 A 201-row CSV issued in two requests, and listing returned all 201 keys across three pages.
-Owner add/list/remove, two .env setups, environment precedence, JSON exits, BOM CSV replay, bad rows, lookup, concurrent issuance and auditing, ambiguous email, absent admin endpoints and guided menu passed.
+Admin E2E passed: full token-line setup, owner lifecycle, JSON shapes/exits, CSV validation and replay, concurrent issuance, audit, ambiguous lookup, typed revoke confirmation and guided menu.
 An independently generated key with a valid HMAC tag and no D1 row returned 403.
 Fresh Qt activation stored schema 2, original issue/check-in, and 30 days of validity.
 Fresh process upgraded 0.7.1 to 0.8.0, used the same version-free license path and accepted the cached license.

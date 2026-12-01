@@ -69,11 +69,13 @@ DEVICE_FAILURE = ActivationError(
 
 OFFLINE_EXPIRED = ActivationError(
     ErrorKind.TRANSIENT,
-    "RC MetaStudio needs to connect to the internet once to keep your license active. Connect and try again.",
+    "RC MetaStudio needs to confirm your license online. Check your internet connection or VPN and try again. "
+    "You don't need to re-enter your key.",
 )
 INACTIVE = ActivationError(
     ErrorKind.KEY,
-    "This license is no longer active. If you think this is a mistake, email support below.",
+    "This license is no longer active on this computer. It may have been moved or deactivated. "
+    "Enter a new key above, or email support below for help.",
 )
 
 

@@ -21,16 +21,16 @@ from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QWidget
 from rc_metastudio import launch, qt_layout
 
 from activation import client
-from activation.entry import RECONNECTING, RETRY, ActivationDialog
+from activation.entry import ACTIVATING, CHECKING, RECONNECTING, RETRY, SUBTITLE, ActivationDialog
 from activation.keys import decode_base64url
 from activation.license import LicenseState, valid_license
 
 DEVICE = "a" * 64
 KEY = "RCMS-ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345"
-FIXTURE = Path(__file__).resolve().parents[1] / "evidence/2026-12-01-renewal/interop.json"
+DEFAULT_FIXTURE = Path(__file__).resolve().parents[1] / "evidence/2026-12-01-renewal/interop.json"
 
 
-def capture(output: Path, mode: str) -> None:
+def capture(output: Path, mode: str, fixture_path: Path) -> None:
     # PyQt's stubs describe these namespace functions as instance methods.
     key_click = cast(Callable[[QWidget, Qt.Key], None], QTest.keyClick)
     wait = cast(Callable[[int], None], QTest.qWait)
@@ -44,9 +44,10 @@ def capture(output: Path, mode: str) -> None:
     print(f"{mode}: {app.platformName()}, "
           f"Qt={QT_VERSION_STR}, PyQt={PYQT_VERSION_STR}, scale={os.environ['QT_SCALE_FACTOR']}", flush=True)
 
-    fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
     assert fixture["device_id"] == DEVICE
     envelope = json.dumps(fixture["envelope"]).encode()
+    renewed = json.dumps(fixture["renewed_envelope"]).encode()
     trusted = {fixture["envelope"]["kid"]: bytes.fromhex(fixture["public_key_hex"])}
     checked_at = datetime.fromisoformat(json.loads(decode_base64url(fixture["envelope"]["payload"]))["checked_at"])
     release = Event()
@@ -61,10 +62,16 @@ def capture(output: Path, mode: str) -> None:
                 if self.path.startswith("/hold/"):
                     release_renewal.wait(5)
                     self.send_response(503)
+                    response = b""
+                elif self.path.startswith("/valid/"):
+                    self.send_response(200)
+                    response = renewed
                 else:
                     self.send_response(403)
-                self.send_header("Content-Length", "0")
+                    response = b""
+                self.send_header("Content-Length", str(len(response)))
                 self.end_headers()
+                self.wfile.write(response)
                 return
             assert request == {"activation_key": KEY.replace("-", ""), "device_id": DEVICE}
             if self.path == "/hold":
@@ -104,6 +111,8 @@ def capture(output: Path, mode: str) -> None:
                 dark = dialog.palette().window().color().lightness() < 128
                 assert dark == (scheme == Qt.ColorScheme.Dark), (name, dialog.palette().window().color().name())
                 for label in dialog.findChildren(QLabel):
+                    if mode != "light-150" and label.text() == SUBTITLE:
+                        assert label.fontMetrics().horizontalAdvance(SUBTITLE) <= label.contentsRect().width()
                     if label.isVisible() and label.wordWrap():
                         assert label.height() >= label.heightForWidth(label.width()), (
                             name, label.text(), label.height(), label.heightForWidth(label.width()),
@@ -138,6 +147,7 @@ def capture(output: Path, mode: str) -> None:
             assert reply is not None and reply.isRunning()
             assert dlg.progress.isVisible() and not dlg.key.isEnabled() and not dlg.submit.isEnabled()
             assert dlg.cancel.isEnabled() and dlg.focusWidget() is dlg
+            assert dlg.progress.accessibleName() == "Activating RC MetaStudio"
             key_click(dlg, Qt.Key.Key_Return)
             assert dlg._reply is reply and dlg.isVisible()
             shot("03-activating", dlg)
@@ -201,6 +211,7 @@ def capture(output: Path, mode: str) -> None:
             assert not dlg.status.property("rcmsInlineError")
             assert not dlg.key.isEnabled() and dlg.key.text() == KEY
             assert not dlg.submit.isEnabled() and not dlg.cancel.isEnabled()
+            assert dlg.submit.text() == ACTIVATING
             assert valid_license(path.read_bytes(), DEVICE, trusted, now=checked_at).state is LicenseState.VALID
             shot("13-success", dlg)
             deadline = monotonic() + 2
@@ -231,6 +242,8 @@ def capture(output: Path, mode: str) -> None:
             app.processEvents()
             assert dlg.status.text() == RECONNECTING and not dlg.status.property("rcmsInlineError")
             assert dlg.progress.isVisible() and not dlg.key.isEnabled()
+            assert dlg.submit.text() == CHECKING and not dlg.submit.isEnabled()
+            assert dlg.progress.accessibleName() == "Checking your license"
             shot("14-reconnecting", dlg)
             release_renewal.set()
             wait_for_completion()
@@ -246,6 +259,24 @@ def capture(output: Path, mode: str) -> None:
             shot("16-no-longer-active", dlg)
             dlg.reject()
             dlg.deleteLater()
+
+            path.write_bytes(envelope)
+            dlg = ActivationDialog(
+                path, DEVICE, expired=envelope, trusted_keys=trusted, now=checked_at + timedelta(days=31),
+                url=f"http://127.0.0.1:{port}/valid/v1/activate",
+            )
+            dlg.start()
+            dlg.show()
+            wait_for_completion()
+            assert dlg.status.text() == "License confirmed. Starting RC MetaStudio…"
+            assert dlg.submit.text() == CHECKING and not dlg.submit.isEnabled() and not dlg.cancel.isEnabled()
+            assert path.read_bytes() == renewed
+            shot("17-renewal-success", dlg)
+            deadline = monotonic() + 2
+            while dlg.isVisible() and monotonic() < deadline:
+                wait(10)
+            assert not dlg.isVisible() and dlg.result() == QDialog.DialogCode.Accepted
+            dlg.deleteLater()
         finally:
             release.set()
             release_renewal.set()
@@ -256,19 +287,21 @@ def capture(output: Path, mode: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--fixture", type=Path, default=DEFAULT_FIXTURE)
     parser.add_argument("--mode", choices=("light", "dark", "light-150"))
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     if args.mode:
-        capture(output, args.mode)
+        capture(output, args.mode, args.fixture)
         return
     for mode, scale in (("light", "1"), ("dark", "1"), ("light-150", "1.5")):
         environment = {
             **os.environ, "QT_ENABLE_HIGHDPI_SCALING": "0", "QT_FONT_DPI": "96", "QT_SCALE_FACTOR": scale,
         }
         subprocess.run(
-            [sys.executable, "-m", "activation.scripts.capture_dialog_states", str(output), "--mode", mode],
+            [sys.executable, "-m", "activation.scripts.capture_dialog_states", str(output), "--mode", mode,
+             "--fixture", str(args.fixture.resolve())],
             env=environment, check=True,
         )
 
