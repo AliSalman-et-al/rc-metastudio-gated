@@ -1,0 +1,50 @@
+
+ ⛅️ wrangler 4.86.0 (update available 4.170.0)
+──────────────────────────────────────────────
+Resource location: local
+
+Use --remote if you want to access the remote instance.
+
+Migrations to be applied:
+┌─────────────────────┐
+│ name                │
+├─────────────────────┤
+│ 0001_activation.sql │
+├─────────────────────┤
+│ 0002_check_in.sql   │
+└─────────────────────┘
+? About to apply 2 migration(s)
+Your database may not be available to serve requests during the migration, continue?
+🤖 Using fallback value in non-interactive context: yes
+🌀 Executing on local database rcms-activation-local (00000000-0000-4000-8000-000000000001) from ..\d1\v3\d1:
+🌀 To execute on your remote database, add a --remote flag to your wrangler command.
+🚣 3 commands executed successfully.
+┌─────────────────────┬────────┐
+│ name                │ status │
+├─────────────────────┼────────┤
+│ 0001_activation.sql │ ✅     │
+├─────────────────────┼────────┤
+│ 0002_check_in.sql   │ 🕒️    │
+└─────────────────────┴────────┘
+🌀 Executing on local database rcms-activation-local (00000000-0000-4000-8000-000000000001) from ..\d1\v3\d1:
+🌀 To execute on your remote database, add a --remote flag to your wrangler command.
+🚣 3 commands executed successfully.
+┌─────────────────────┬────────┐
+│ name                │ status │
+├─────────────────────┼────────┤
+│ 0001_activation.sql │ ✅     │
+├─────────────────────┼────────┤
+│ 0002_check_in.sql   │ ✅     │
+└─────────────────────┴────────┘
+Fresh Qt activation stored schema 2, original issue/check-in, and 30 days of validity.
+Fresh process upgraded 0.7.1 to 0.8.0, used the same version-free license path and accepted the cached license.
+Day 3 started with zero renewal requests. Day 8 handed off before the response, then saved fresh dates and preserved issued_at.
+Revocation returned 403, removed the license after handoff, and showed inactive on next launch.
+Concurrent different-device claims returned [200, 403].
+Reset denied the old device's renewal both before and after replacement activation.
+Renewal rejected a tampered envelope with 403 and an oversized request with 400.
+Rejected tampered payload, tampered signature, wrong device, unknown kid and independently signed wrong product.
+Day 31 with Worker down: auto-reconnect, offline-expired, Retry and usable key entry.
+Retry renewed an expired license and started the app without a key.
+Gated entry forwarded the first automation argument to the upstream runtime probe.
+Fresh launch displayed the activation dialog: source-dialog.png

@@ -10,24 +10,27 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 
-from PyQt6.QtCore import QEventLoop, QStandardPaths
+from PyQt6.QtCore import QEventLoop, QStandardPaths, QTimer
 from PyQt6.QtNetwork import QNetworkAccessManager
 from PyQt6.QtWidgets import QApplication
 
 from rc_metastudio import launch
 
 from activation.admin import ALPHABET, ROOT, WORKER, display_key
-from activation.client import DENIED, ActivationError, activate, license_path
+from activation.client import DENIED, INACTIVE, OFFLINE_EXPIRED, ActivationError, activate, license_path
+from activation.entry import RECONNECTING, ActivationDialog, launch_licensed
 from activation.device import device_id
 from activation.keys import decode_base64url, normalize_key
-from activation.license import DOMAIN, cached_license, valid_license
+from activation.license import DOMAIN, LicenseState, valid_license
 from activation.scripts.check_packaged_dialog import check_dialog
 
 KID = "rcms-2026-01"
@@ -40,9 +43,9 @@ def encode(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
 
-def redeem(url: str, key: str, device: str) -> tuple[int, bytes]:
+def post(url: str, body: dict[str, object]) -> tuple[int, bytes]:
     request = Request(
-        url, data=json.dumps({"activation_key": key, "device_id": device}).encode(),
+        url, data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json"},
     )
     try:
@@ -53,6 +56,14 @@ def redeem(url: str, key: str, device: str) -> tuple[int, bytes]:
         with error:
             assert error.headers["Cache-Control"] == "no-store"
             return error.code, error.read()
+
+
+def redeem(url: str, key: str, device: str) -> tuple[int, bytes]:
+    return post(url, {"activation_key": key, "device_id": device})
+
+
+def renew_request(url: str, envelope: bytes) -> tuple[int, bytes]:
+    return post(url.removesuffix("/activate") + "/renew", {"license": json.loads(envelope)})
 
 
 def qt_activate(
@@ -105,18 +116,18 @@ def assert_rejections(envelope: bytes, device: str, trusted: dict[str, bytes], p
     for field in ("payload", "signature"):
         changed = original[field]
         first = "A" if changed[0] != "A" else "B"
-        assert not valid_license(json.dumps({**original, field: first + changed[1:]}).encode(), device, trusted)
-    assert not valid_license(envelope, SECOND, trusted)
-    assert not valid_license(json.dumps({**original, "kid": "unknown"}).encode(), device, trusted)
-    assert not valid_license(wrong_product(envelope, pkcs8), device, trusted)
+        assert LicenseState.INVALID is valid_license(json.dumps({**original, field: first + changed[1:]}).encode(), device, trusted).state
+    assert LicenseState.INVALID is valid_license(envelope, SECOND, trusted).state
+    assert LicenseState.INVALID is valid_license(json.dumps({**original, "kid": "unknown"}).encode(), device, trusted).state
+    assert LicenseState.INVALID is valid_license(wrong_product(envelope, pkcs8), device, trusted).state
     print("Rejected tampered payload, tampered signature, wrong device, unknown kid and independently signed wrong product.")
 
 
 def verify_offline(path: Path, trusted: dict[str, bytes]) -> None:
     proof = (
         "from pathlib import Path; from activation.device import device_id; "
-        "from activation.license import cached_license; import sys; "
-        "assert cached_license(Path(sys.argv[1]), device_id(), {sys.argv[2]: bytes.fromhex(sys.argv[3])})"
+        "from activation.license import LicenseState, valid_license; import sys; "
+        "assert valid_license(Path(sys.argv[1]).read_bytes(), device_id(), {sys.argv[2]: bytes.fromhex(sys.argv[3])}).state is LicenseState.VALID"
     )
     subprocess.run([sys.executable, "-c", proof, str(path), KID, trusted[KID].hex()], check=True, timeout=10)
 
@@ -148,7 +159,7 @@ from PyQt6.QtWidgets import QApplication
 
 from activation.client import license_path
 from activation.device import device_id
-from activation.license import cached_license
+from activation.license import LicenseState, valid_license
 from rc_metastudio import launch
 
 app = QApplication([])
@@ -160,7 +171,7 @@ app.setApplicationVersion(sys.argv[2])
 path = license_path()
 assert path == Path(sys.argv[3])
 assert sys.argv[1] not in str(path) and sys.argv[2] not in str(path)
-assert cached_license(path, device_id(), {sys.argv[4]: bytes.fromhex(sys.argv[5])})
+assert valid_license(path.read_bytes(), device_id(), {sys.argv[4]: bytes.fromhex(sys.argv[5])}).state is LicenseState.VALID
 """
     subprocess.run(
         [sys.executable, "-c", proof, version, bumped, str(path), KID, trusted[KID].hex()],
@@ -170,10 +181,49 @@ assert cached_license(path, device_id(), {sys.argv[4]: bytes.fromhex(sys.argv[5]
           "and accepted the cached license.")
 
 
-def issued_at(envelope: bytes) -> str:
-    outer = json.loads(envelope)
-    payload = json.loads(decode_base64url(outer["payload"]))
-    return str(payload["issued_at"])
+def payload(envelope: bytes) -> dict[str, object]:
+    return json.loads(decode_base64url(json.loads(envelope)["payload"]))
+
+
+def utc_text(value: datetime) -> str:
+    return value.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def spin_until(predicate: Callable[[], bool], seconds: float = 8) -> None:
+    deadline = time.monotonic() + seconds
+    while not predicate():
+        QApplication.processEvents()
+        assert time.monotonic() < deadline, "Timed out waiting for Qt or Worker"
+        time.sleep(0.01)
+
+
+@contextmanager
+def running_worker(
+    command: list[str], work: Path, env: dict[str, str], port: int, log_path: Path,
+) -> Generator[None]:
+    # Wrangler prints binding diagnostics. Retain only request lines in the evidence.
+    with log_path.open("ab") as log:
+        server = subprocess.Popen(command, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            for _ in range(200):
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                        break
+                except OSError:
+                    assert server.poll() is None, "Local Wrangler terminated during startup."
+                    time.sleep(0.1)
+            else:
+                raise AssertionError("Local Wrangler did not listen.")
+            yield
+        finally:
+            if sys.platform == "win32":
+                subprocess.run(
+                    ["taskkill", "/PID", str(server.pid), "/T", "/F"],
+                    capture_output=True, timeout=10, check=False,
+                )
+            else:
+                server.terminate()
+            server.wait(timeout=10)
 
 
 def local(evidence: Path) -> None:
@@ -188,6 +238,20 @@ def local(evidence: Path) -> None:
         for name in ("src", "migrations"):
             shutil.copytree(WORKER / name, work / name)
         shutil.copyfile(WORKER / "wrangler.toml", work / "wrangler.toml")
+        # The wrapper exists only in this disposable copy. Production fetch always uses server UTC.
+        (work / "src/clock.ts").write_text("""
+import { handle } from "./index";
+export default {
+  fetch(request: Request, env: Parameters<typeof handle>[1]) {
+    const url = new URL(request.url);
+    const [, stamp, ...path] = url.pathname.split("/");
+    url.pathname = "/" + path.join("/");
+    return handle(new Request(url, request), env, new Date(Number(stamp)));
+  },
+};
+""", encoding="utf-8")
+        config = work / "wrangler.toml"
+        config.write_text(config.read_text(encoding="utf-8").replace("src/index.ts", "src/clock.ts"), encoding="utf-8")
         backup = scratch / "throwaway.secrets.json"
         subprocess.run(
             ["node", "activation/scripts/worker_secrets.mjs", "staging", str(backup), "--generate-only"],
@@ -197,8 +261,10 @@ def local(evidence: Path) -> None:
         trusted = {KID: bytes.fromhex(material["public_key"])}
         secret = material["RCMS_HMAC_SECRET_B64"]
         pkcs8 = material["RCMS_SIGNING_KEY_PKCS8_B64"]
+        public_keys = json.dumps({KID: material["public_key"]}, separators=(",", ":"))
         (work / ".dev.vars").write_text(
-            f"RCMS_HMAC_SECRET_B64={secret}\nRCMS_SIGNING_KEY_PKCS8_B64={pkcs8}\n", encoding="ascii",
+            f"RCMS_HMAC_SECRET_B64={secret}\nRCMS_SIGNING_KEY_PKCS8_B64={pkcs8}\n"
+            f"RCMS_SIGNING_PUBLIC_KEYS_JSON='{public_keys}'\n", encoding="ascii",
         )
         state = str(scratch / "d1")
         env = {
@@ -213,109 +279,159 @@ def local(evidence: Path) -> None:
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
-        url = f"http://127.0.0.1:{port}/v1/activate"
+        issued = datetime.now(UTC).replace(microsecond=0)
+        device = device_id()
+        started: list[str] = []
+        worker_log = scratch / "wrangler.log"
         dev_command = [*WRANGLER, "dev", "--local", "--ip", "127.0.0.1", "--port", str(port), "--persist-to", state]
-        # Dev output remains temporary because configuration diagnostics can describe secret bindings.
-        with (scratch / "wrangler.log").open("wb") as log:
-            server = subprocess.Popen(dev_command, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT)
-            try:
-                for _ in range(200):
-                    try:
-                        with socket.create_connection(("127.0.0.1", port), timeout=0.1):
-                            break
-                    except OSError:
-                        assert server.poll() is None, "Local Wrangler terminated during startup."
-                        time.sleep(0.1)
-                else:
-                    raise AssertionError("Local Wrangler did not listen.")
-                device = device_id()
+
+        def url(at: datetime) -> str:
+            return f"http://127.0.0.1:{port}/{int(at.timestamp() * 1000)}/v1/activate"
+
+        def launch_at(at: datetime) -> int:
+            return launch_licensed(app, lambda: started.append(utc_text(at)) or 42,
+                                   license_file, device, url=url(at), trusted_keys=trusted, now=at)
+
+        def requests() -> list[str]:
+            return [line for line in worker_log.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if line.startswith("[wrangler:info] POST /") and "/v1/" in line]
+
+        try:
+            with running_worker(dev_command, work, env, port, worker_log):
                 keys = run_admin(env, "issue", "--count", "3", "--to", "Local test recipient").splitlines()
                 assert len(keys) == 3
                 ids = [normalize_key(key)[4:16] for key in keys]
-                assert run_admin(env, "key", ids[0]) == keys[0]
-                assert run_admin(env, "key", keys[0]) == keys[0]
+                assert run_admin(env, "key", ids[0]) == keys[0] == run_admin(env, "key", keys[0])
                 ledger = run_admin(env, "find", "local test")
                 assert ids[0] in ledger and ids[1] not in ledger and keys[0] not in ledger
-                assert '"activated_at": null' in run_admin(env, "status", keys[0], "--local")
-                print("CLI issued, regenerated, found and queried keys. Ledger output contains no activation keys.")
-
-                assert not cached_license(license_file, device, trusted)
-                status, discarded = redeem(url, keys[0], device)
-                assert status == 200, status
-                assert not license_file.exists()
-                time.sleep(1.05)
+                assert '"activated_at": null' in run_admin(env, "status", ids[0], "--local")
                 formatted_key = "\u00a0" + "".join(
                     part + separator for part, separator in zip(
                         keys[0].lower().split("-"), "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u00a0",
                         strict=True,
                     )
                 )
-                assert qt_activate(manager, url, formatted_key, device, license_file, trusted) is None
+                assert qt_activate(manager, url(issued), formatted_key, device, license_file, trusted) is None
                 stored = license_file.read_bytes()
-                assert cached_license(license_file, device, trusted) and normalize_key(keys[0]).encode() not in stored
-                print("Qt activation normalized seven Unicode dash variants and NBSP, verified the Worker "
-                      "signature and saved a usable offline license.")
+                initial = payload(stored)
+                assert initial == {
+                    "schema_version": 2, "kid": KID, "key_id": ids[0], "product": "rc-metastudio",
+                    "device_id": device, "issued_at": utc_text(issued), "checked_at": utc_text(issued),
+                    "valid_until": utc_text(issued + timedelta(days=30)), "edition": "full",
+                }
+                assert normalize_key(keys[0]).encode() not in stored
+                print("Fresh Qt activation stored schema 2, original issue/check-in, and 30 days of validity.")
                 verify_version_upgrade(license_file, app.applicationVersion(), trusted)
 
-                original_issued_at = issued_at(stored)
-                license_file.unlink()
-                assert not cached_license(license_file, device, trusted)
-                assert qt_activate(manager, url, keys[0], device, license_file, trusted) is None
-                restored = license_file.read_bytes()
-                assert cached_license(license_file, device, trusted)
-                assert issued_at(restored) == original_issued_at
-                print(f"Re-entering the same key after deleting license.json restored the original "
-                      f"issued_at ({original_issued_at}) on the same device.")
-
-                assert discarded == stored and redeem(url, keys[0], device) == (200, stored)
-                assert qt_activate(manager, url, keys[0], SECOND, scratch / "denied.json", trusted) == DENIED
+                day1 = issued + timedelta(days=1)
+                status, same_device = redeem(url(day1), keys[0], device)
+                assert status == 200 and payload(same_device)["issued_at"] == utc_text(issued)
+                assert payload(same_device)["checked_at"] == utc_text(day1)
+                assert qt_activate(manager, url(issued), keys[0], SECOND, scratch / "denied.json", trusted) == DENIED
                 assert not (scratch / "denied.json").exists()
-                print("Discarded response followed by same-device retry yielded byte-identical envelopes. Second device denied.")
-                assert '"activated_at": null' not in run_admin(env, "status", ids[0], "--local")
-                run_admin(env, "reset", ids[0], "--local")
-                assert redeem(url, keys[0], SECOND)[0] == 200
+
+                day3, day8 = (issued + timedelta(days=day) for day in (3, 8))
+                assert launch_at(day3) == 42 and started == [utc_text(day3)]
+                assert license_file.read_bytes() == stored
+                assert launch_at(day8) == 42 and started[-1] == utc_text(day8)
+                assert license_file.read_bytes() == stored
+                spin_until(lambda: license_file.read_bytes() != stored)
+                fresh = payload(license_file.read_bytes())
+                assert fresh == {**initial, "checked_at": utc_text(day8),
+                                 "valid_until": utc_text(day8 + timedelta(days=30))}
+                spin_until(lambda: any("/v1/renew" in line for line in requests()))
+                assert [line for line in requests() if "/v1/renew" in line] == [
+                    next(line for line in requests() if f"/{int(day8.timestamp() * 1000)}/v1/renew" in line)
+                ]
+                print("Day 3 started with zero renewal requests. Day 8 handed off before the response, "
+                      "then saved fresh dates and preserved issued_at.")
+
                 run_admin(env, "revoke", keys[0], "--local")
                 assert '"revoked_at": null' not in run_admin(env, "status", ids[0], "--local")
-                assert redeem(url, keys[0], SECOND)[0] == 403
-                print("CLI reset permitted a replacement. CLI revoke denied future redemption.")
+                day16 = day8 + timedelta(days=8)
+                assert launch_at(day16) == 42
+                spin_until(lambda: not license_file.exists())
+
+                def inactive(dialog: ActivationDialog) -> int:
+                    assert dialog.status.text() == INACTIVE.message and dialog.key.isEnabled()
+                    assert not dialog.submit.isEnabled()
+                    return dialog.result()
+
+                with patch.object(ActivationDialog, "exec", inactive):
+                    assert launch_at(day16) == 0
+                assert started[-1] == utc_text(day16)
+                print("Revocation returned 403, removed the license after handoff, and showed inactive on next launch.")
 
                 def claim(digest: str) -> int:
-                    return redeem(url, keys[1], digest)[0]
+                    return redeem(url(issued), keys[1], digest)[0]
 
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     statuses = sorted(pool.map(claim, (FIRST, SECOND)))
                 assert statuses == [200, 403], statuses
                 print(f"Concurrent different-device claims returned {statuses}.")
-                status, fixture = redeem(url, keys[2], FIRST)
-                assert status == 200 and valid_license(fixture, FIRST, trusted)
+
+                assert qt_activate(manager, url(issued), keys[2], device, license_file, trusted) is None
+                renewable = license_file.read_bytes()
+                run_admin(env, "reset", ids[2], "--local")
+                assert renew_request(url(day8), renewable)[0] == 403
+                status, fixture = redeem(url(issued), keys[2], FIRST)
+                assert status == 200 and valid_license(fixture, FIRST, trusted).state is LicenseState.VALID
+                assert renew_request(url(day8), renewable)[0] == 403
+                print("Reset denied the old device's renewal both before and after replacement activation.")
+                outer = json.loads(fixture)
+                signature = outer["signature"]
+                outer["signature"] = ("B" if signature[0] == "A" else "A") + signature[1:]
+                assert renew_request(url(day8), json.dumps(outer).encode())[0] == 403
+                assert post(url(day8).removesuffix("/activate") + "/renew", {"license": " " * 2048})[0] == 400
+                print("Renewal rejected a tampered envelope with 403 and an oversized request with 400.")
                 changed = keys[2][:-1] + ("A" if keys[2][-1] != "A" else "B")
-                assert redeem(url, changed, FIRST)[0] == 403
-                assert redeem(url, keys[2], FIRST + "\n")[0] == 400
-                assert redeem(url, keys[2] + " " * 2048, FIRST)[0] == 400
+                assert redeem(url(issued), changed, FIRST)[0] == 403
+                assert redeem(url(issued), keys[2], FIRST + "\n")[0] == 400
+                assert redeem(url(issued), keys[2] + " " * 2048, FIRST)[0] == 400
                 assert_rejections(stored, device, trusted, pkcs8)
                 (evidence / "interop.json").write_text(json.dumps({
                     "public_key_hex": trusted[KID].hex(), "device_id": FIRST, "envelope": json.loads(fixture),
                 }, indent=2) + "\n", encoding="utf-8")
-            finally:
-                if sys.platform == "win32":
-                    subprocess.run(
-                        ["taskkill", "/PID", str(server.pid), "/T", "/F"],
-                        capture_output=True, timeout=10, check=False,
-                    )
-                else:
-                    server.terminate()
-                server.wait(timeout=10)
-                if sys.platform == "win32":
-                    time.sleep(0.5)  # Let terminated workerd children release SQLite handles.
+                run_admin(env, "reset", ids[2], "--local")
+                assert qt_activate(manager, url(issued), keys[2], device, license_file, trusted) is None
 
-        try:
-            redeem(url, keys[0], device)
-        except URLError:
-            pass
-        else:
-            raise AssertionError("The local activation endpoint is still reachable.")
-        verify_offline(license_file, trusted)
-        print("Fresh Python process accepted the local license with the activation endpoint down.")
+            day30 = issued + timedelta(days=30)
+            assert valid_license(license_file.read_bytes(), device, trusted, now=day30).state is LicenseState.VALID
+            day31 = issued + timedelta(days=31)
+            assert valid_license(license_file.read_bytes(), device, trusted, now=day31).state is LicenseState.EXPIRED
+            try:
+                renew_request(url(day31), fixture)
+            except URLError:
+                pass
+            else:
+                raise AssertionError("The local Worker is still reachable.")
+
+            real_exec = ActivationDialog.exec
+
+            def outage_then_retry(dialog: ActivationDialog) -> int:
+                dialog.show()
+                spin_until(lambda: dialog.status.text() == RECONNECTING)
+                assert dialog.progress.isVisible()
+                spin_until(lambda: dialog.status.text() == OFFLINE_EXPIRED.message)
+                assert dialog.submit.text() == "Try again" and dialog.submit.hasFocus()
+                assert dialog.key.isEnabled() and dialog.key.text() == ""
+                dialog.key.setText(keys[2])
+                assert dialog.submit.text() == "Activate"
+                dialog.key.clear()
+                assert dialog.submit.text() == "Try again"
+                print("Day 31 with Worker down: auto-reconnect, offline-expired, Retry and usable key entry.")
+                with running_worker(dev_command, work, env, port, worker_log):
+                    QTimer.singleShot(0, dialog.submit.click)
+                    return real_exec(dialog)
+
+            with patch.object(ActivationDialog, "exec", outage_then_retry):
+                assert launch_at(day31) == 42 and started[-1] == utc_text(day31)
+            renewed = payload(license_file.read_bytes())
+            assert renewed["issued_at"] == utc_text(issued) and renewed["checked_at"] == utc_text(day31)
+            assert renewed["valid_until"] == utc_text(day31 + timedelta(days=30))
+            print("Retry renewed an expired license and started the app without a key.")
+        finally:
+            (evidence / "worker-requests.log").write_text("\n".join(requests()) + "\n", encoding="utf-8")
 
         bypass = subprocess.run(
             [sys.executable, "-m", "activation.entry", "--automation-package-runtime-probe"],
@@ -337,7 +453,8 @@ def staging() -> None:
     with tempfile.TemporaryDirectory(prefix="rcms-staging-") as directory:
         path = Path(directory) / "license.json"
         assert qt_activate(manager, url, key, device, path, trusted) is None
-        assert redeem(url, key, device) == (200, path.read_bytes())
+        status, same_device = redeem(url, key, device)
+        assert status == 200 and payload(same_device)["issued_at"] == payload(path.read_bytes())["issued_at"]
         assert qt_activate(manager, url, key, SECOND, path, trusted) == DENIED
         verify_offline(path, trusted)
     print("Staging Qt redemption, same-device retry, second-device denial and fresh-process offline validation passed.")

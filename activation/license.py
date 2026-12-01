@@ -1,62 +1,91 @@
 import json
 from collections.abc import Mapping
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import Enum, auto
 from pathlib import Path
 
 from activation.ed25519 import verify
 from activation.keys import KEY_ID, TIMESTAMP, decode_base64url
 
 LIMIT = 2048
-DOMAIN = b"RCMS-LICENSE-V1\x00"
+DOMAIN = b"RCMS-LICENSE-V2\x00"
+CHECK_INTERVAL = timedelta(days=7)
+VALIDITY = timedelta(days=30)
 
 # Install the production public key before cutting a gated release.
 TRUSTED_KEYS: dict[str, bytes] = {}
 WORKER_URL = ""
 
 
+class LicenseState(Enum):
+    INVALID = auto()
+    EXPIRED = auto()
+    VALID = auto()
+
+
+@dataclass(frozen=True)
+class LicenseCheck:
+    state: LicenseState
+    checked_at: datetime | None = None
+
+
+INVALID = LicenseCheck(LicenseState.INVALID)
+
+
+def timestamp(value: object) -> datetime:
+    if not isinstance(value, str) or not TIMESTAMP.fullmatch(value):
+        raise ValueError("Invalid license timestamp.")
+    return datetime.fromisoformat(value)
+
+
 def valid_license(
-    envelope: bytes, device: str, trusted_keys: Mapping[str, bytes] = TRUSTED_KEYS
-) -> bool:
+    envelope: bytes, device: str, trusted_keys: Mapping[str, bytes] = TRUSTED_KEYS, *, now: datetime | None = None,
+) -> LicenseCheck:
     if not 0 < len(envelope) <= LIMIT:
-        return False
+        return INVALID
     try:
         outer = json.loads(envelope.decode("utf-8"))
         if not isinstance(outer, dict) or set(outer) != {"kid", "payload", "signature"}:
-            return False
+            return INVALID
         kid = outer["kid"]
         if not isinstance(kid, str) or kid not in trusted_keys:
-            return False
+            return INVALID
         payload = decode_base64url(outer["payload"])
         signature = decode_base64url(outer["signature"])
         if not verify(trusted_keys[kid], DOMAIN + payload, signature):
-            return False
+            return INVALID
         fields = json.loads(payload.decode("utf-8"))
-        if not isinstance(fields, dict):
-            return False
-        issued_at = fields.get("issued_at")
-        if not isinstance(issued_at, str) or not TIMESTAMP.fullmatch(issued_at):
-            return False
-        datetime.fromisoformat(issued_at)
-        key_id = fields.get("key_id")
-        return (
-            type(fields.get("schema_version")) is int
-            and fields["schema_version"] == 1
-            and fields.get("kid") == kid
-            and fields.get("product") == "rc-metastudio"
-            and fields.get("edition") == "full"
-            and "expires_at" in fields
-            and fields["expires_at"] is None
-            and fields.get("device_id") == device
+        if not isinstance(fields, dict) or set(fields) != {
+            "schema_version", "kid", "key_id", "product", "device_id", "issued_at", "checked_at", "valid_until", "edition",
+        }:
+            return INVALID
+        issued_at = timestamp(fields["issued_at"])
+        checked_at = timestamp(fields["checked_at"])
+        valid_until = timestamp(fields["valid_until"])
+        key_id = fields["key_id"]
+        if not (
+            type(fields["schema_version"]) is int
+            and fields["schema_version"] == 2
+            and fields["kid"] == kid
+            and fields["product"] == "rc-metastudio"
+            and fields["edition"] == "full"
+            and fields["device_id"] == device
             and isinstance(key_id, str)
-            and bool(KEY_ID.fullmatch(key_id))
-        )
+            and KEY_ID.fullmatch(key_id)
+            and issued_at <= checked_at
+            and valid_until - checked_at == VALIDITY
+        ):
+            return INVALID
+        current = now if now is not None else datetime.now(UTC)
+        return LicenseCheck(LicenseState.EXPIRED if current > valid_until else LicenseState.VALID, checked_at)
     except (ValueError, TypeError, RecursionError):
-        return False
+        return INVALID
 
 
-def cached_license(path: Path, device: str, trusted_keys: Mapping[str, bytes] = TRUSTED_KEYS) -> bool:
+def read_license(path: Path) -> bytes:
     try:
         with path.open("rb") as file:
-            return valid_license(file.read(LIMIT + 1), device, trusted_keys)
+            return file.read(LIMIT + 1)
     except OSError:
-        return False
+        return b""

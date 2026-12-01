@@ -1,0 +1,9 @@
+{
+  "public_key_hex": "0b10131950867e53c1cf054321da32be3278c9bac89974f75579dd2902c6329a",
+  "device_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "envelope": {
+    "kid": "rcms-2026-01",
+    "payload": "eyJzY2hlbWFfdmVyc2lvbiI6Miwia2lkIjoicmNtcy0yMDI2LTAxIiwia2V5X2lkIjoiNTRZRkFMWU1BNEtaIiwicHJvZHVjdCI6InJjLW1ldGFzdHVkaW8iLCJkZXZpY2VfaWQiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaXNzdWVkX2F0IjoiMjAyNi0xMi0wMVQxNjowNzozNFoiLCJjaGVja2VkX2F0IjoiMjAyNi0xMi0wMVQxNjowNzozNFoiLCJ2YWxpZF91bnRpbCI6IjIwMjYtMTItMzFUMTY6MDc6MzRaIiwiZWRpdGlvbiI6ImZ1bGwifQ",
+    "signature": "2YzN1ua1EpB3aY-daOXeIsDzJTrw9-Gq2QeRRZzqTuofOli_XOe9Wed03vUgzq5mICopyC-ikyo5-qhgu61wCg"
+  }
+}

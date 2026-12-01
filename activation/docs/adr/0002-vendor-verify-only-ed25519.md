@@ -2,11 +2,11 @@
 
 ## Status
 
-Accepted.
+Accepted. [ADR 0003](0003-renew-licenses.md) supersedes the lifetime-offline assumption.
 
 ## Context
 
-The desktop verifies signed lifetime licenses on Windows, macOS and Linux. The release overlay needs to work with the upstream package metadata and locked dependencies.
+The desktop verifies signed licenses on Windows, macOS and Linux. The release overlay needs to work with the upstream package metadata and locked dependencies.
 
 ## Decision
 

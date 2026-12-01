@@ -3,35 +3,52 @@
 import os
 import subprocess
 import sys
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, Qt, QTimer
 from PyQt6.QtGui import QFontDatabase, QFontMetrics, QIcon, QPixmap
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply
 from PyQt6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QVBoxLayout,
+    QApplication, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QVBoxLayout,
 )
 
 from rc_metastudio import adaptive_window, qt6_resources, qt_layout
 
-from activation.client import DEVICE_FAILURE, SUPPORT, ActivationError, ErrorKind, activate, license_path
+from activation.client import (
+    DEVICE_FAILURE, INACTIVE, SUPPORT, ActivationError, ErrorKind, activate, inactive_path,
+    license_path, renew,
+)
 from activation.device import device_id
-from activation.license import cached_license
+from activation.license import CHECK_INTERVAL, TRUSTED_KEYS, WORKER_URL, LicenseState, read_license, valid_license
 
 TITLE = "Activate RC MetaStudio"
 ICON = ":/misc/meta.png"
 KEY_PLACEHOLDER = "RCMS-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+ACTIVATE = "Activate"
 ACTIVATING = "Activating…"
+SUBTITLE = "One-time setup. Works offline; checks in occasionally when you're online."
+RECONNECTING = "Checking your license…"
+RETRY = "Try again"
 
 
 class ActivationDialog(QDialog):
-    def __init__(self, path: Path | None, device: str | None) -> None:
+    def __init__(
+        self, path: Path | None, device: str | None, *, expired: bytes = b"",
+        url: str = WORKER_URL, trusted_keys: Mapping[str, bytes] = TRUSTED_KEYS, now: datetime | None = None,
+    ) -> None:
         super().__init__()
         self.setWindowTitle(TITLE)
         qt6_resources.ensure_application_resources()
         self.setWindowIcon(QIcon(ICON))
         self.path = path
         self.device = device
+        self.expired = expired
+        self.url = url
+        self.trusted_keys = trusted_keys
+        self.now = now
+        self._renewal_error: ActivationError | None = None
         self.manager = QNetworkAccessManager(self)
         self._reply: QNetworkReply | None = None
         self._rejected = False
@@ -58,7 +75,7 @@ class ActivationDialog(QDialog):
         heading = QLabel(TITLE)
         qt_layout.configure_heading(heading, 1.35)
         titles.addWidget(heading)
-        subtitle = QLabel("One-time setup. RC MetaStudio works offline afterward.")
+        subtitle = QLabel(SUBTITLE)
         qt_layout.configure_context_label(subtitle)
         titles.addWidget(subtitle)
         header.addLayout(titles)
@@ -129,7 +146,7 @@ class ActivationDialog(QDialog):
         footer.addWidget(self.support)
 
         self.buttons = QDialogButtonBox(self)
-        self.submit = QPushButton("Activate")
+        self.submit = QPushButton(ACTIVATE)
         self.buttons.addButton(self.submit, QDialogButtonBox.ButtonRole.AcceptRole)
         cancel = self.buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
         assert cancel is not None
@@ -156,6 +173,8 @@ class ActivationDialog(QDialog):
         self._layout_controller = adaptive_window.register_adaptive_window(self, adaptive_window.WindowRole.TRANSACTIONAL)
         if path is None or device is None:
             self.complete(DEVICE_FAILURE)
+        elif inactive_path(path).exists():
+            self.complete(INACTIVE)
 
     def changeEvent(self, event: QEvent | None) -> None:
         super().changeEvent(event)
@@ -199,25 +218,50 @@ class ActivationDialog(QDialog):
         self.resize(self.width(), self.sizeHint().height())
 
     def _key_changed(self) -> None:
+        has_key = bool(self.key.text().strip())
         if self._error_shown:
             self._set_status("")
-        self.submit.setEnabled(self.key.isEnabled() and bool(self.key.text().strip()))
+        if self._renewal_error is not None and not has_key:
+            self._set_status(self._renewal_error.message, error=True)
+        self.submit.setText(RETRY if self.expired and not has_key else ACTIVATE)
+        self.submit.setEnabled(self.key.isEnabled() and (bool(self.expired) or has_key))
 
     def start(self) -> None:
-        if self.path is None or self.device is None or not self.submit.isEnabled():
+        if self.path is None or self.device is None or self._reply is not None:
+            return
+        renewing = bool(self.expired) and not self.key.text().strip()
+        if not renewing and not self.submit.isEnabled():
             return
         self.key.setEnabled(False)
         self.submit.setEnabled(False)
-        self.submit.setText(ACTIVATING)
+        status = RECONNECTING if renewing else ACTIVATING
+        self.submit.setText(RETRY if renewing else ACTIVATING)
         self.setFocus()
-        self._set_status(ACTIVATING, activating=True)
-        self._reply = activate(self.manager, self.key.text(), self.device, self.path, self.complete)
+        self._set_status(status, activating=True)
+        if renewing:
+            self._reply = renew(
+                self.manager, self.expired, self.device, self.path, self.complete_renewal,
+                url=self.url, trusted_keys=self.trusted_keys, now=self.now,
+            )
+        else:
+            self._reply = activate(
+                self.manager, self.key.text(), self.device, self.path, self.complete,
+                url=self.url, trusted_keys=self.trusted_keys, now=self.now,
+            )
+
+    def complete_renewal(self, error: ActivationError | None) -> None:
+        if error is INACTIVE:
+            self.expired = b""
+            self._renewal_error = None
+        else:
+            self._renewal_error = error
+        self.complete(error)
 
     def complete(self, error: ActivationError | None) -> None:
         self._reply = None
         if self._rejected:
             return
-        self.submit.setText("Activate")
+        self.submit.setText(RETRY if self.expired and not self.key.text().strip() and error else ACTIVATE)
         if error is None:
             self.cancel.setEnabled(False)
             self.key.setClearButtonEnabled(False)
@@ -235,7 +279,7 @@ class ActivationDialog(QDialog):
             self.cancel.setFocus()
         else:
             self.key.setEnabled(True)
-            self.submit.setEnabled(True)
+            self.submit.setEnabled(error is not INACTIVE)
             if error.kind is ErrorKind.KEY:
                 self.key.setFocus()
                 self.key.selectAll()
@@ -269,16 +313,36 @@ def main() -> int:
         path, device = license_path(), device_id()
     except (OSError, ValueError, subprocess.SubprocessError):
         path, device = None, None
-    if path is not None and device is not None and cached_license(path, device):
-        return upstream_main()
-    dialog = ActivationDialog(path, device)
+    return launch_licensed(app, upstream_main, path, device)
+
+
+def launch_licensed(
+    app: QApplication, upstream_main: Callable[[], int], path: Path | None, device: str | None, *,
+    url: str = WORKER_URL, trusted_keys: Mapping[str, bytes] = TRUSTED_KEYS, now: datetime | None = None,
+) -> int:
+    expired = b""
+    if path is not None and device is not None and not inactive_path(path).exists():
+        envelope = read_license(path)
+        current = now if now is not None else datetime.now(UTC)
+        license_check = valid_license(envelope, device, trusted_keys, now=current)
+        if license_check.state is LicenseState.VALID:
+            checked = license_check.checked_at
+            if checked is not None and current - checked >= CHECK_INTERVAL:
+                manager = QNetworkAccessManager(app)
+                renew(manager, envelope, device, path, lambda _error: manager.deleteLater(),
+                      url=url, trusted_keys=trusted_keys, now=now)
+            return upstream_main()
+        if license_check.state is LicenseState.EXPIRED:
+            expired = envelope
+    dialog = ActivationDialog(path, device, expired=expired, url=url, trusted_keys=trusted_keys, now=now)
     try:
+        if expired:
+            dialog.start()
         if screenshot := os.environ.get("RCMS_ACTIVATION_SCREENSHOT"):
             dialog.show()
             dialog.grab().save(screenshot, "PNG")
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
     finally:
-        dialog.manager.deleteLater()
         dialog.deleteLater()
     return upstream_main() if accepted else 0
 

@@ -147,8 +147,13 @@ def main() -> int:
     issuer.add_argument("--count", type=int, required=True)
     issuer.add_argument("--to", action="append", default=[])
     commands.add_parser("find").add_argument("text")
-    for name in ("key", "status", "reset", "revoke"):
-        command = commands.add_parser(name)
+    for name, description in (
+        ("key", "Regenerate a key from its ID."),
+        ("status", "Show activation and revocation status."),
+        ("reset", "Allow a replacement device and cut off the old device at its next renewal."),
+        ("revoke", "Block activation and cut off the existing device at its next renewal."),
+    ):
+        command = commands.add_parser(name, help=description, description=description)
         command.add_argument("key_id")
         if name != "key":
             command.add_argument("--local", action="store_true", help="Use disposable local D1.")

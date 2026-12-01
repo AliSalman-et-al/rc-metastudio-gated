@@ -34,12 +34,20 @@ The association of an activation key with a device hash. The device receives a l
 
 **License**
 
-The device's lasting proof of activation, usable offline.
+The device's renewable proof of activation. It can be used offline for a limited period after a successful check-in. A reset or revocation ends access when the device observes it at renewal.
+
+**Renewal**
+
+A check that the device is still entitled to use the license. A successful renewal starts a new period of offline access.
+
+**Check-in interval**
+
+The time after a successful activation or renewal before another check is due.
 
 **Reset**
 
-Removal of an association so the same key can activate a replacement device.
+Removal of an association so the same key can activate a replacement device. The previous association can no longer renew.
 
 **Revocation**
 
-A permanent block on future activations with a key. A device can continue to use a license it already holds.
+A permanent block on activation and renewal with a key.

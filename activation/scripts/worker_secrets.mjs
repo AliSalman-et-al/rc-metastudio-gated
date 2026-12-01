@@ -41,11 +41,15 @@ if (saved.environment !== environment) throw new Error("Backup environment misma
 if (process.platform !== "win32") chmodSync(path, 0o600);
 
 if (action === "--upload") {
-  for (const name of ["RCMS_HMAC_SECRET_B64", "RCMS_SIGNING_KEY_PKCS8_B64"]) {
+  for (const [name, value] of Object.entries({
+    RCMS_HMAC_SECRET_B64: saved.RCMS_HMAC_SECRET_B64,
+    RCMS_SIGNING_KEY_PKCS8_B64: saved.RCMS_SIGNING_KEY_PKCS8_B64,
+    RCMS_SIGNING_PUBLIC_KEYS_JSON: JSON.stringify({ ...saved.previous_public_keys, [saved.kid]: saved.public_key }),
+  })) {
     const result = spawnSync(process.execPath, [
       join(worker, "node_modules", "wrangler", "bin", "wrangler.js"),
       "secret", "put", name, "--env", environment,
-    ], { cwd: worker, input: saved[name], stdout: "ignore", stderr: "ignore" });
+    ], { cwd: worker, input: value, stdout: "ignore", stderr: "ignore" });
     if (result.status !== 0) throw new Error("Wrangler could not set " + name + ". Check login and Worker configuration.");
   }
 }

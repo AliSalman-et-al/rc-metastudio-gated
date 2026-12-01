@@ -7,13 +7,12 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
-from functools import partial
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Thread
 from time import monotonic
 from typing import cast
-from unittest.mock import patch
 
 from PyQt6.QtCore import PYQT_VERSION_STR, QT_VERSION_STR, Qt
 from PyQt6.QtTest import QTest
@@ -22,11 +21,13 @@ from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QWidget
 from rc_metastudio import launch, qt_layout
 
 from activation import client
-from activation.entry import ActivationDialog
+from activation.entry import RECONNECTING, RETRY, ActivationDialog
+from activation.keys import decode_base64url
+from activation.license import LicenseState, valid_license
 
 DEVICE = "a" * 64
 KEY = "RCMS-ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345"
-FIXTURE = Path(__file__).resolve().parents[1] / "evidence/2026-12-01-local-e2e/interop.json"
+FIXTURE = Path(__file__).resolve().parents[1] / "evidence/2026-12-01-renewal/interop.json"
 
 
 def capture(output: Path, mode: str) -> None:
@@ -47,12 +48,24 @@ def capture(output: Path, mode: str) -> None:
     assert fixture["device_id"] == DEVICE
     envelope = json.dumps(fixture["envelope"]).encode()
     trusted = {fixture["envelope"]["kid"]: bytes.fromhex(fixture["public_key_hex"])}
+    checked_at = datetime.fromisoformat(json.loads(decode_base64url(fixture["envelope"]["payload"]))["checked_at"])
     release = Event()
+    release_renewal = Event()
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             size = int(self.headers["Content-Length"])
             request = json.loads(self.rfile.read(size))
+            if self.path.endswith("/v1/renew"):
+                assert request == {"license": fixture["envelope"]}
+                if self.path.startswith("/hold/"):
+                    release_renewal.wait(5)
+                    self.send_response(503)
+                else:
+                    self.send_response(403)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             assert request == {"activation_key": KEY.replace("-", ""), "device_id": DEVICE}
             if self.path == "/hold":
                 release.wait(5)
@@ -73,7 +86,7 @@ def capture(output: Path, mode: str) -> None:
         server_thread.start()
         try:
             path = Path(directory) / "license.json"
-            dlg = ActivationDialog(path, DEVICE)
+            dlg = ActivationDialog(path, DEVICE, trusted_keys=trusted, now=checked_at)
             dlg.show()
             dlg.activateWindow()
             app.processEvents()
@@ -115,10 +128,10 @@ def capture(output: Path, mode: str) -> None:
             def submit(route: str, target: Path = path) -> None:
                 url = f"http://127.0.0.1:{port}/{route}" if route else ""
                 dlg.path = target
-                with patch("activation.entry.activate", partial(client.activate, url=url, trusted_keys=trusted)):
-                    focused = dlg.focusWidget()
-                    assert focused is not None
-                    key_click(focused, Qt.Key.Key_Return)
+                dlg.url = url
+                focused = dlg.focusWidget()
+                assert focused is not None
+                key_click(focused, Qt.Key.Key_Return)
 
             submit("hold")
             reply = dlg._reply
@@ -135,7 +148,7 @@ def capture(output: Path, mode: str) -> None:
             print("Cancel aborted the active reply and the completion did not change the dialog.", flush=True)
             dlg.deleteLater()
 
-            dlg = ActivationDialog(path, DEVICE)
+            dlg = ActivationDialog(path, DEVICE, trusted_keys=trusted, now=checked_at)
             dlg.show()
             dlg.activateWindow()
             app.processEvents()
@@ -188,7 +201,7 @@ def capture(output: Path, mode: str) -> None:
             assert not dlg.status.property("rcmsInlineError")
             assert not dlg.key.isEnabled() and dlg.key.text() == KEY
             assert not dlg.submit.isEnabled() and not dlg.cancel.isEnabled()
-            assert client.valid_license(path.read_bytes(), DEVICE, trusted)
+            assert valid_license(path.read_bytes(), DEVICE, trusted, now=checked_at).state is LicenseState.VALID
             shot("13-success", dlg)
             deadline = monotonic() + 2
             while dlg.isVisible() and monotonic() < deadline:
@@ -207,8 +220,35 @@ def capture(output: Path, mode: str) -> None:
             key_click(failed, Qt.Key.Key_Return)
             assert not failed.isVisible() and failed.result() == QDialog.DialogCode.Rejected
             failed.deleteLater()
+
+            dlg = ActivationDialog(
+                path, DEVICE, expired=envelope, trusted_keys=trusted, now=checked_at + timedelta(days=31),
+                url=f"http://127.0.0.1:{port}/hold/v1/activate",
+            )
+            dlg.start()
+            dlg.show()
+            dlg.activateWindow()
+            app.processEvents()
+            assert dlg.status.text() == RECONNECTING and not dlg.status.property("rcmsInlineError")
+            assert dlg.progress.isVisible() and not dlg.key.isEnabled()
+            shot("14-reconnecting", dlg)
+            release_renewal.set()
+            wait_for_completion()
+            assert dlg.status.text() == client.OFFLINE_EXPIRED.message and dlg.submit.text() == RETRY
+            assert dlg.submit.hasFocus() and dlg.key.isEnabled() and dlg.status.property("rcmsInlineError")
+            shot("15-offline-expired", dlg)
+            dlg.url = f"http://127.0.0.1:{port}/v1/activate"
+            dlg.submit.click()
+            wait_for_completion()
+            assert dlg.status.text() == client.INACTIVE.message and dlg.key.hasFocus()
+            assert dlg.status.property("rcmsInlineError") and dlg.key.isEnabled() and not dlg.submit.isEnabled()
+            assert not path.exists()
+            shot("16-no-longer-active", dlg)
+            dlg.reject()
+            dlg.deleteLater()
         finally:
             release.set()
+            release_renewal.set()
             server.shutdown()
             server_thread.join()
 

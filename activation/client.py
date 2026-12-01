@@ -1,14 +1,15 @@
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum, auto
 from pathlib import Path
 
-from PyQt6.QtCore import QByteArray, QFileDevice, QIODevice, QSaveFile, QStandardPaths, QTimer, QUrl
+from PyQt6.QtCore import QByteArray, QFileDevice, QIODevice, QLockFile, QSaveFile, QStandardPaths, QTimer, QUrl
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from activation.keys import normalize_key
-from activation.license import LIMIT, TRUSTED_KEYS, WORKER_URL, valid_license
+from activation.license import LIMIT, TRUSTED_KEYS, WORKER_URL, LicenseState, read_license, valid_license
 
 SUPPORT = "contactresearchconsultancy@gmail.com"
 
@@ -66,6 +67,19 @@ DEVICE_FAILURE = ActivationError(
     "try again, or email support below if this continues.",
 )
 
+OFFLINE_EXPIRED = ActivationError(
+    ErrorKind.TRANSIENT,
+    "RC MetaStudio needs to connect to the internet once to keep your license active. Connect and try again.",
+)
+INACTIVE = ActivationError(
+    ErrorKind.KEY,
+    "This license is no longer active. If you think this is a mistake, email support below.",
+)
+
+
+def inactive_path(path: Path) -> Path:
+    return path.with_suffix(".inactive")
+
 
 def license_path() -> Path:
     folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
@@ -75,7 +89,6 @@ def license_path() -> Path:
 
 
 def save_license(path: Path, envelope: bytes) -> None:
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     file = QSaveFile(str(path))
     file.setDirectWriteFallback(False)
     if not file.open(QIODevice.OpenModeFlag.WriteOnly):
@@ -97,6 +110,7 @@ def activate(
     *,
     url: str = WORKER_URL,
     trusted_keys: Mapping[str, bytes] = TRUSTED_KEYS,
+    now: datetime | None = None,
 ) -> QNetworkReply | None:
     """Start activation and return the reply if a request was sent."""
     try:
@@ -105,6 +119,60 @@ def activate(
         done(BAD_FORMAT)
         return None
 
+    return request_license(
+        manager, {"activation_key": canonical, "device_id": device}, device, path, done, url, trusted_keys, now,
+    )
+
+
+def renew(
+    manager: QNetworkAccessManager,
+    envelope: bytes,
+    device: str,
+    path: Path,
+    done: Callable[[ActivationError | None], None],
+    *,
+    url: str = WORKER_URL,
+    trusted_keys: Mapping[str, bytes] = TRUSTED_KEYS,
+    now: datetime | None = None,
+) -> QNetworkReply | None:
+    return request_license(
+        manager, {"license": json.loads(envelope)}, device, path, done, url, trusted_keys, now,
+        previous=envelope,
+    )
+
+
+def update_cache(path: Path, envelope: bytes, previous: bytes | None, *, inactive: bool = False) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = QLockFile(str(path.with_suffix(".lock")))
+    if not lock.tryLock(0):
+        raise OSError("Another instance is updating the license.")
+    try:
+        # A response for a superseded cache must not change a newer activation.
+        if previous is not None and read_license(path) != previous:
+            raise OSError("The cached license changed during renewal.")
+        marker = inactive_path(path)
+        if inactive:
+            marker.touch()
+            path.unlink(missing_ok=True)
+        else:
+            save_license(path, envelope)
+            marker.unlink(missing_ok=True)
+    finally:
+        lock.unlock()
+
+
+def request_license(
+    manager: QNetworkAccessManager,
+    body: dict[str, object],
+    device: str,
+    path: Path,
+    done: Callable[[ActivationError | None], None],
+    url: str,
+    trusted_keys: Mapping[str, bytes],
+    now: datetime | None,
+    *,
+    previous: bytes | None = None,
+) -> QNetworkReply | None:
     endpoint = QUrl(url)
     if not endpoint.isValid() or not endpoint.host() or (
         endpoint.scheme() != "https"
@@ -112,6 +180,11 @@ def activate(
     ):
         done(NOT_CONFIGURED)
         return None
+    if previous is not None:
+        if not endpoint.path().endswith("/v1/activate"):
+            done(NOT_CONFIGURED)
+            return None
+        endpoint.setPath(endpoint.path().removesuffix("/activate") + "/renew")
     request = QNetworkRequest(endpoint)
     request.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
     request.setAttribute(
@@ -120,10 +193,9 @@ def activate(
     )
     request.setAttribute(QNetworkRequest.Attribute.CookieLoadControlAttribute, QNetworkRequest.LoadControl.Manual)
     request.setAttribute(QNetworkRequest.Attribute.CookieSaveControlAttribute, QNetworkRequest.LoadControl.Manual)
-    body = json.dumps({"activation_key": canonical, "device_id": device}).encode()
-    reply = manager.post(request, QByteArray(body))
+    reply = manager.post(request, QByteArray(json.dumps(body).encode()))
     if reply is None:
-        done(UNAVAILABLE)
+        done(OFFLINE_EXPIRED if previous is not None else UNAVAILABLE)
         return None
     reply.setReadBufferSize(LIMIT + 1)
     timer = QTimer(reply)
@@ -151,20 +223,28 @@ def activate(
         if status == 200 and len(received) > LIMIT:
             done(INVALID_LICENSE)
         elif error == QNetworkReply.NetworkError.OperationCanceledError:
-            done(UNAVAILABLE)
+            done(OFFLINE_EXPIRED if previous is not None else UNAVAILABLE)
         elif status == 403:
-            done(DENIED)
+            if previous is None:
+                done(DENIED)
+            else:
+                try:
+                    update_cache(path, b"", previous, inactive=True)
+                except OSError:
+                    done(SAVE_FAILED)
+                else:
+                    done(INACTIVE)
         elif status == 429:
             done(RATE_LIMITED)
         elif status == 400:
             done(BAD_REQUEST)
         elif status != 200 or error != QNetworkReply.NetworkError.NoError:
-            done(UNAVAILABLE)
-        elif not valid_license(bytes(received), device, trusted_keys):
+            done(OFFLINE_EXPIRED if previous is not None else UNAVAILABLE)
+        elif valid_license(bytes(received), device, trusted_keys, now=now).state is not LicenseState.VALID:
             done(INVALID_LICENSE)
         else:
             try:
-                save_license(path, bytes(received))
+                update_cache(path, bytes(received), previous)
             except OSError:
                 done(SAVE_FAILED)
             else:
