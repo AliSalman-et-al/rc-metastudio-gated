@@ -14,8 +14,10 @@ CHECK_INTERVAL = timedelta(days=7)
 VALIDITY = timedelta(days=30)
 
 # Install the production public key before cutting a gated release.
-TRUSTED_KEYS: dict[str, bytes] = {}
-WORKER_URL = ""
+TRUSTED_KEYS: dict[str, bytes] = {
+    "rcms-2026-01": bytes.fromhex("65a355d0f6e9d802b6db7ef9c52c992a793d59918c69ee46bd3ba801838f988d"),
+}
+WORKER_URL = "https://rcms-activation.dev-rconsultancy.workers.dev/v1/activate"
 
 
 class LicenseState(Enum):

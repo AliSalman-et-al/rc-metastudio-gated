@@ -32,7 +32,7 @@ if sys.version_info < (3, 10):
 
 
 # Set the deployed Worker origin and the student download link before distribution.
-PRODUCTION_URL = "https://rcms-activation.REPLACE-ME.workers.dev"
+PRODUCTION_URL = "https://rcms-activation.dev-rconsultancy.workers.dev"
 DOWNLOAD_URL = "[insert the RC MetaStudio download link]"
 EMAIL_BODY = """Hi {name},
 
