@@ -43,9 +43,8 @@ def is_windows_system_runtime(entry):
     )
 
 a = Analysis(
-    [str(repo_root / "activation" / "entry.py")],
+    [str(app_source / "__main__.py")],
     pathex=[
-        str(repo_root),
         str(app_source),
         str(app_source / "forms"),
     ],

@@ -1,0 +1,32 @@
+['git', 'clone', '--quiet', '--shared', '--no-checkout', 'C:\\Users\\Ali-Salman\\Documents\\Code\\rc-metastudio-gated', 'C:\\Users\\ALI-SA~1\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\source']
+['git', '-C', 'C:\\Users\\ALI-SA~1\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\source', 'checkout', '--quiet', '--detach', 'v0.7.1']
+['C:\\Users\\Ali-Salman\\Documents\\Code\\rc-metastudio-gated\\.venv\\Scripts\\python.exe', 'scripts/build_qt6.py', 'generate', '--build-root', 'C:\\Users\\ALI-SA~1\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\qt6-verification']
+{"form": "C:\\Users\\Ali-Salman\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\qt6-verification\\generated\\rc_metastudio\\forms\\ui_about_legal.py", "resource": "C:\\Users\\Ali-Salman\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\qt6-verification\\resources\\icons.rcc"}
+{
+  "env": {
+    "QT_QPA_PLATFORM": "offscreen",
+    "PYTHONPATH": "C:\\Users\\ALI-SA~1\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\source\\src;C:\\Users\\Ali-Salman\\Documents\\Code\\rc-metastudio-gated",
+    "RCMS_QT6_BUILD_ROOT": "C:\\Users\\ALI-SA~1\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\qt6-verification",
+    "RCMS_R_HOME": "C:\\Users\\Ali-Salman\\Downloads\\RCMetaStudio-0.7.1-windows-x64\\R",
+    "RCMS_R_LIBS": "C:\\Users\\Ali-Salman\\Downloads\\RCMetaStudio-0.7.1-windows-x64\\R\\library",
+    "RCMS_ANALYSIS_SCRATCH_DIR": "C:\\Users\\ALI-SA~1\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\analysis",
+    "RCMS_STARTUP_PROJECT_SMOKE": "1"
+  },
+  "command": [
+    "C:\\Users\\Ali-Salman\\Documents\\Code\\rc-metastudio-gated\\.venv\\Scripts\\python.exe",
+    "-c",
+    "\nimport sys\nfrom PyQt6.QtCore import QSettings, QStandardPaths\nfrom activation.entry import main\nQSettings.setDefaultFormat(QSettings.Format.IniFormat)\nQSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, sys.argv.pop(1))\nQStandardPaths.setTestModeEnabled(True)\nraise SystemExit(main())\n",
+    "C:\\Users\\ALI-SA~1\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w",
+    "C:\\Users\\ALI-SA~1\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\source\\sample_projects\\Binary - Aminoglycoside dosing, Barza 1996.rcms",
+    "--automation-startup-completion-marker",
+    "C:\\Users\\ALI-SA~1\\AppData\\Local\\Temp\\rcms-gated-source-2_3d2u2w\\startup-project-completion.json"
+  ]
+}
+exit code: 0
+{
+  "pid": 77652,
+  "platform_plugin": "offscreen",
+  "post_close": true,
+  "project": "Binary - Aminoglycoside dosing, Barza 1996.rcms",
+  "schema_version": 1
+}

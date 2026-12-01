@@ -77,7 +77,10 @@ class ActivationDialog(QDialog):
 def main() -> int:
     from rc_metastudio.__main__ import main as upstream_main
 
-    if len(sys.argv) > 1 and sys.argv[1].startswith("--automation-"):
+    # The upstream Windows packager passes a project path and this environment flag.
+    if os.environ.get("RCMS_STARTUP_PROJECT_SMOKE") == "1" or (
+        len(sys.argv) > 1 and sys.argv[1].startswith("--automation-")
+    ):
         return upstream_main()
 
     from rc_metastudio import app_error_handler, launch

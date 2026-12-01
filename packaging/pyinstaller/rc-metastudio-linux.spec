@@ -35,8 +35,8 @@ for relative in required_plugins:
 
 
 a = Analysis(
-    [str(repo_root / "activation" / "entry.py")],
-    pathex=[str(repo_root), str(app_source), str(app_source / "forms")],
+    [str(app_source / "__main__.py")],
+    pathex=[str(app_source), str(app_source / "forms")],
     binaries=qt_plugin_binaries,
     datas=collection_module.application_data(app_source, qt6_build_root),
     hiddenimports=collection_module.APPLICATION_HIDDEN_IMPORTS,

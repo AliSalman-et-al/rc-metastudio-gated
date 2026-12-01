@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   issues: write
 
 concurrency:
@@ -18,16 +18,42 @@ jobs:
     if: github.repository == 'AliSalman-et-al/rc-metastudio-gated'
     runs-on: ubuntu-latest
     steps:
+      - name: Check for the sync token
+        id: token
+        env:
+          SYNC_TOKEN: ${{ secrets.RCMS_UPSTREAM_SYNC_TOKEN }}
+        run: |
+          if [[ -n "$SYNC_TOKEN" ]]; then
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        if: steps.token.outputs.configured == 'true'
         with:
           ref: master
           fetch-depth: 0
-          token: ${{ secrets.RCMS_UPSTREAM_SYNC_TOKEN || github.token }}
+          token: ${{ secrets.RCMS_UPSTREAM_SYNC_TOKEN }}
       - name: Merge upstream master
         env:
           GH_TOKEN: ${{ github.token }}
+          SYNC_CONFIGURED: ${{ steps.token.outputs.configured }}
         run: |
           set -euo pipefail
+          report() {
+            local title="$1" number
+            local body="$2"$'\n\n'"Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            number="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" |
+              jq -r --arg title "$title" 'first(.[][] | select(.pull_request == null and .title == $title) | .number)')"
+            if [[ -n "$number" ]]; then
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --raw-field body="$body" --jq .html_url
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+            fi
+          }
+          if [[ "$SYNC_CONFIGURED" != true ]]; then
+            report "Configure the upstream sync token" \
+              'Create a fine-grained personal access token for this repository with Contents and Workflows read/write. Save it as the Actions secret RCMS_UPSTREAM_SYNC_TOKEN, then rerun Gated upstream sync. See the one-time setup steps in activation/README.md.'
+            exit 1
+          fi
           git fetch --no-tags https://github.com/AliSalman-et-al/rc-metastudio.git master
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -35,16 +61,16 @@ jobs:
           upstream="$(git rev-parse FETCH_HEAD)"
           if git merge --no-edit FETCH_HEAD; then
             if ! git push origin HEAD:master; then
-              gh issue create --title "Upstream sync could not push to master" --body "$(printf \
-                'Merging upstream master %s into downstream master %s succeeded locally, but the push was rejected.\n\nRun: %s/%s/actions/runs/%s' \
-                "$upstream" "$before" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+              report "Upstream sync could not push to master" \
+                "Merging upstream master $upstream into downstream master $before succeeded locally, but the push was rejected."
               exit 1
             fi
           else
             conflicts="$(git diff --name-only --diff-filter=U)"
             test -n "$conflicts"
-            gh issue create --title "Resolve upstream sync conflict" --body "$(printf \
-              'Merging upstream master %s into downstream master %s conflicted.\n\n%s\n\nRun: %s/%s/actions/runs/%s' \
-              "$upstream" "$(git rev-parse HEAD)" "$conflicts" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
             git merge --abort
+            report "Resolve upstream sync conflict" "$(printf \
+              'Merging upstream master %s into downstream master %s conflicted.\n\n%s' \
+              "$upstream" "$before" "$conflicts")"
+            exit 1
           fi

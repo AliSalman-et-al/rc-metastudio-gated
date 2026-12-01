@@ -178,6 +178,69 @@ jobs:
           ditto "$mount/RCMetaStudio.app" build/gated-package/RCMetaStudio.app
           uv run --locked python -m activation.scripts.check_packaged_dialog \
             build/gated-package/RCMetaStudio.app/Contents/MacOS/RCMetaStudio artifacts/gated-check/dialog.png
+      - name: Probe the packaged runtime and analyze a bundled sample
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="$PWD/build/gated-package"
+          evidence="$PWD/artifacts/gated-check"
+          mkdir -p "$evidence"
+          unset PYTHONPATH LD_LIBRARY_PATH QT_QPA_PLATFORM QT_SCALE_FACTOR
+          unset R_HOME R_LIBS R_LIBS_USER RCMS_R_HOME RCMS_R_LIBS RCMS_PACKAGE_SMOKE_EVIDENCE
+          sample_name='Binary - BCG vaccine and tuberculosis, Colditz 1994.rcms'
+          display=()
+          case "$RUNNER_OS" in
+            Windows)
+              executable="$(find "$package" -name RCMetaStudio.exe -print -quit)"
+              sample_name='Binary - Aminoglycoside dosing, Barza 1996.rcms'
+              ;;
+            Linux)
+              executable="$(find "$package" -name LaunchRCMetaStudio.sh -print -quit)"
+              display=(xvfb-run -a)
+              ;;
+            macOS)
+              app="$package/RCMetaStudio.app"
+              executable="$app/Contents/MacOS/RCMetaStudio"
+              export RCMS_R_HOME="$app/Contents/Frameworks/R.framework/Resources"
+              export RCMS_R_LIBS="$RCMS_R_HOME/library"
+              ;;
+          esac
+          sample="$(find "$package" -path "*/sample_projects/$sample_name" -print -quit)"
+          test -f "$executable" && test -f "$sample"
+          export RCMS_AUTOMATION_SMOKE_LOG="$evidence/packaged-smoke.log"
+          export RCMS_AUTOMATION_HANG_TRACE="$evidence/packaged-smoke.hang-trace.log"
+          watchdog=(uv run --locked python scripts/run_bounded_process.py --timeout-seconds 300)
+          "${display[@]}" "${watchdog[@]}" \
+            --stdout "$evidence/runtime-probe.stdout.log" --stderr "$evidence/runtime-probe.stderr.log" -- \
+            "$executable" --automation-package-runtime-probe "$evidence/runtime-probe.json"
+          "${display[@]}" "${watchdog[@]}" \
+            --stdout "$evidence/analysis.stdout.log" --stderr "$evidence/analysis.stderr.log" -- \
+            "$executable" --automation-package-analyze "$evidence/analysis.json" "$sample" binary.random DL
+          uv run --locked python - "$package" "$evidence" "$sample" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          package, evidence, sample = (Path(arg).resolve() for arg in sys.argv[1:])
+          runtime = json.loads((evidence / "runtime-probe.json").read_text(encoding="utf-8"))
+          analysis = json.loads((evidence / "analysis.json").read_text(encoding="utf-8"))
+          assert runtime["frozen"] is True and runtime["r"]["backend"] == "worker"
+          assert Path(runtime["r"]["shared_library_path"]).resolve().is_relative_to(package)
+          assert analysis["opened"] is True and Path(analysis["project"]).resolve() == sample
+          assert analysis["texts"]["Summary"].strip()
+          PY
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            "${watchdog[@]}" \
+              --stdout "$evidence/startup-project.stdout.log" --stderr "$evidence/startup-project.stderr.log" \
+              --owned-pid-file "$evidence/startup-project.pid" -- \
+              open -W -n "$app" --args --automation-startup-project-smoke \
+                --automation-startup-completion-marker "$evidence/startup-project-completion.json" \
+                --automation-pid-file "$evidence/startup-project.pid" \
+                --automation-smoke-log "$evidence/packaged-smoke.log" "$sample"
+            uv run --locked python -c 'import json, sys; from pathlib import Path; result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")); assert result["project"] == sys.argv[2] and result["post_close"] is True' \
+              "$evidence/startup-project-completion.json" "$sample_name"
+            rm -f "$evidence/startup-project.pid"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
