@@ -39,6 +39,8 @@ Reset and revocation affect future activations. An existing signed license remai
 
 ## Release and distribute
 
+Keep the upstream organization and application names unchanged and keep every previously shipped `kid` in `TRUSTED_KEYS`. Changing either name moves the cached license path and prompts every student to activate again. Removing a historical `kid` forces students with licenses signed by that key to reactivate.
+
 1. Ensure production endpoint and verifier keys are committed and the staging matrix passed. Confirm users upgrading from a pre-activation package have received instructions and a key.
 2. Run **Build gated release** on downstream master with an upstream stable tag, for example `v0.7.1`. The workflow applies the activation overlay to that tag in a separate build checkout, then uses the tag's package scripts and version. Downstream master tracks the upstream PyInstaller specs. On each target the workflow checks the fresh activation dialog, starts the bundled R worker and analyzes a shipped sample. The Apple silicon DMG uses upstream's Developer ID signing, notarization and stapling steps and also checks sample startup via LaunchServices. Windows and Linux remain unsigned.
 3. Review the three qualification artifacts and the release checksums. The workflow publishes to `gated-v0.7.1` (or the equivalent requested upstream version) only after all target checks pass. Download the exact Windows ZIP, macOS DMG and Linux tarball from the downstream release. Verify them against `SHA256SUMS`, copy those files and the checksums to Drive, and include the downstream release link for corresponding source. Check the uploaded files' checksums and share links with recipients.

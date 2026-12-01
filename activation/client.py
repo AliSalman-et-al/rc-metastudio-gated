@@ -1,5 +1,7 @@
 import json
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from enum import Enum, auto
 from pathlib import Path
 
 from PyQt6.QtCore import QByteArray, QFileDevice, QIODevice, QSaveFile, QStandardPaths, QTimer, QUrl
@@ -9,8 +11,60 @@ from activation.keys import normalize_key
 from activation.license import LIMIT, TRUSTED_KEYS, WORKER_URL, valid_license
 
 SUPPORT = "contactresearchconsultancy@gmail.com"
-DENIED = "This key is unknown, revoked, or already used on another device."
-UNAVAILABLE = "Could not contact the activation service. Check your internet connection and retry."
+
+
+class ErrorKind(Enum):
+    KEY = auto()
+    TRANSIENT = auto()
+    DEVICE = auto()
+
+
+@dataclass(frozen=True)
+class ActivationError:
+    kind: ErrorKind
+    message: str
+
+
+BAD_FORMAT = ActivationError(
+    ErrorKind.KEY,
+    "That doesn't look like a complete license key. Check that you copied the full key from your email "
+    "(RCMS followed by seven 4-character groups).",
+)
+DENIED = ActivationError(
+    ErrorKind.KEY,
+    "This license key couldn't be activated. It may be mistyped, already used on another computer, or no longer active. "
+    "Check the key from your email, or email support below to reset it for a new computer.",
+)
+BAD_REQUEST = ActivationError(
+    ErrorKind.KEY,
+    "The activation server couldn't process this request. Check that your license key was copied completely and try "
+    "again, or email support below.",
+)
+UNAVAILABLE = ActivationError(
+    ErrorKind.TRANSIENT,
+    "Couldn't reach the activation server. Check your internet connection and try again. If you're on a university "
+    "or hospital network, a firewall or VPN may be blocking it.",
+)
+RATE_LIMITED = ActivationError(ErrorKind.TRANSIENT, "Too many attempts. Wait a minute and try again.")
+NOT_CONFIGURED = ActivationError(
+    ErrorKind.TRANSIENT,
+    "Activation isn't configured in this copy of RC MetaStudio. Email support below for an updated installer.",
+)
+INVALID_LICENSE = ActivationError(
+    ErrorKind.TRANSIENT,
+    "The activation server returned an unreadable license. Try again in a moment, or email support below if this "
+    "continues.",
+)
+SAVE_FAILED = ActivationError(
+    ErrorKind.TRANSIENT,
+    "RC MetaStudio couldn't save your license on this computer. Check your free disk space and user-folder "
+    "permissions, then try again or email support below.",
+)
+DEVICE_FAILURE = ActivationError(
+    ErrorKind.DEVICE,
+    "RC MetaStudio couldn't identify this computer or access its local settings folder. Close and reopen the app to "
+    "try again, or email support below if this continues.",
+)
 
 
 def license_path() -> Path:
@@ -39,25 +93,25 @@ def activate(
     key: str,
     device: str,
     path: Path,
-    done: Callable[[str | None], None],
+    done: Callable[[ActivationError | None], None],
     *,
     url: str = WORKER_URL,
     trusted_keys: Mapping[str, bytes] = TRUSTED_KEYS,
-) -> None:
-    """Start activation on Qt's asynchronous network stack."""
+) -> QNetworkReply | None:
+    """Start activation and return the reply if a request was sent."""
     try:
         canonical = normalize_key(key)
-    except ValueError as error:
-        done(str(error))
-        return
+    except ValueError:
+        done(BAD_FORMAT)
+        return None
 
     endpoint = QUrl(url)
-    if not endpoint.isValid() or (
+    if not endpoint.isValid() or not endpoint.host() or (
         endpoint.scheme() != "https"
         and not (url != WORKER_URL and endpoint.scheme() == "http" and endpoint.host() in {"127.0.0.1", "::1"})
     ):
-        done("The activation service is unavailable in this build.")
-        return
+        done(NOT_CONFIGURED)
+        return None
     request = QNetworkRequest(endpoint)
     request.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
     request.setAttribute(
@@ -70,7 +124,7 @@ def activate(
     reply = manager.post(request, QByteArray(body))
     if reply is None:
         done(UNAVAILABLE)
-        return
+        return None
     reply.setReadBufferSize(LIMIT + 1)
     timer = QTimer(reply)
     timer.setSingleShot(True)
@@ -94,23 +148,28 @@ def activate(
         status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
         error = reply.error()
         reply.deleteLater()
-        if status == 403:
+        if status == 200 and len(received) > LIMIT:
+            done(INVALID_LICENSE)
+        elif error == QNetworkReply.NetworkError.OperationCanceledError:
+            done(UNAVAILABLE)
+        elif status == 403:
             done(DENIED)
         elif status == 429:
-            done("Too many activation requests. Wait a minute, then retry.")
+            done(RATE_LIMITED)
         elif status == 400:
-            done("The activation service rejected the request.")
+            done(BAD_REQUEST)
         elif status != 200 or error != QNetworkReply.NetworkError.NoError:
             done(UNAVAILABLE)
         elif not valid_license(bytes(received), device, trusted_keys):
-            done("The activation service returned an invalid license.")
+            done(INVALID_LICENSE)
         else:
             try:
                 save_license(path, bytes(received))
             except OSError:
-                done("Could not save the license. Check your application data permissions and retry.")
+                done(SAVE_FAILED)
             else:
                 done(None)
 
     reply.readyRead.connect(read)
     reply.finished.connect(finished)
+    return reply

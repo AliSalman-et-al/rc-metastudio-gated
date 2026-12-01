@@ -5,73 +5,250 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtNetwork import QNetworkAccessManager
-from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QLineEdit, QPushButton, QVBoxLayout
+from PyQt6.QtCore import QEvent, Qt, QTimer
+from PyQt6.QtGui import QFontDatabase, QFontMetrics, QIcon, QPixmap
+from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply
+from PyQt6.QtWidgets import (
+    QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QVBoxLayout,
+)
 
-from activation.client import SUPPORT, activate, license_path
+from rc_metastudio import adaptive_window, qt6_resources, qt_layout
+
+from activation.client import DEVICE_FAILURE, SUPPORT, ActivationError, ErrorKind, activate, license_path
 from activation.device import device_id
 from activation.license import cached_license
+
+TITLE = "Activate RC MetaStudio"
+ICON = ":/misc/meta.png"
+KEY_PLACEHOLDER = "RCMS-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+ACTIVATING = "Activating…"
 
 
 class ActivationDialog(QDialog):
     def __init__(self, path: Path | None, device: str | None) -> None:
         super().__init__()
-        self.setWindowTitle("Activate RC MetaStudio")
-        self.setMinimumWidth(440)
+        self.setWindowTitle(TITLE)
+        qt6_resources.ensure_application_resources()
+        self.setWindowIcon(QIcon(ICON))
         self.path = path
         self.device = device
         self.manager = QNetworkAccessManager(self)
+        self._reply: QNetworkReply | None = None
+        self._rejected = False
+        self._error_shown = False
+
+        base_pt = max(9.0, self.font().pointSizeF())
+        secondary_font = self.font()
+        secondary_font.setPointSizeF(max(8.5, base_pt - 1.0))
+        key_font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        key_font.setPointSizeF(base_pt)
+
         layout = QVBoxLayout(self)
-        intro = QLabel("Enter your license key to activate RC MetaStudio. Internet is required only for activation.")
-        intro.setWordWrap(True)
+        layout.setContentsMargins(24, 24, 24, 20)
+        layout.setSpacing(16)
+
+        header = QHBoxLayout()
+        header.setSpacing(12)
+        self._header_icon = QLabel()
+        self._header_icon.setFixedSize(36, 36)
+        self._scale_header_icon()
+        header.addWidget(self._header_icon, alignment=Qt.AlignmentFlag.AlignVCenter)
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        heading = QLabel(TITLE)
+        qt_layout.configure_heading(heading, 1.35)
+        titles.addWidget(heading)
+        subtitle = QLabel("One-time setup. RC MetaStudio works offline afterward.")
+        qt_layout.configure_context_label(subtitle)
+        titles.addWidget(subtitle)
+        header.addLayout(titles)
+        layout.addLayout(header)
+
+        intro = QLabel(
+            "Paste the license key from your email. Each key activates one computer. Reinstalling or updating "
+            "on the same computer? Use the same key."
+        )
+        qt_layout.configure_context_label(intro)
         layout.addWidget(intro)
-        privacy = QLabel("Your device sends only an anonymous device fingerprint alongside the key.")
-        privacy.setWordWrap(True)
-        layout.addWidget(privacy)
+
+        key_group = QVBoxLayout()
+        key_group.setSpacing(6)
         label = QLabel("&License key")
         self.key = QLineEdit()
-        self.key.setMaxLength(512)
-        self.key.setPlaceholderText("RCMS-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX")
+        self.key.setFont(key_font)
+        self.key.setClearButtonEnabled(True)
+        self.key.setMaxLength(128)
+        self.key.setPlaceholderText(KEY_PLACEHOLDER)
+        self.key.setAccessibleName("License key")
+        self.key.setAccessibleDescription("Starts with RCMS followed by seven 4-character groups separated by hyphens.")
         label.setBuddy(self.key)
-        layout.addWidget(label)
-        layout.addWidget(self.key)
+        key_group.addWidget(label)
+        key_group.addWidget(self.key)
+
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.setTextVisible(False)
+        self.progress.setFixedHeight(6)
+        self.progress.setAccessibleName("Activating RC MetaStudio")
+        self.progress.hide()
+        key_group.addWidget(self.progress)
+
         self.status = QLabel()
-        self.status.setWordWrap(True)
-        layout.addWidget(self.status)
-        support = QLabel(f'Support: <a href="mailto:{SUPPORT}">{SUPPORT}</a>')
-        support.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        support.setOpenExternalLinks(True)
-        layout.addWidget(support)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        qt_layout.configure_context_label(self.status)
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.status.setAccessibleName("Activation status")
+        self.status.hide()
+        key_group.addWidget(self.status)
+        layout.addLayout(key_group)
+
+        privacy = QLabel(
+            "Activation sends only your license key and an anonymous device ID to link this computer. "
+            "No personal or study data is sent."
+        )
+        privacy.setFont(secondary_font)
+        privacy.setWordWrap(True)
+        layout.addWidget(privacy)
+
+        separator = QFrame()
+        separator.setFrameShape(QFrame.Shape.HLine)
+        separator.setFrameShadow(QFrame.Shadow.Sunken)
+        layout.addWidget(separator)
+
+        footer = QVBoxLayout()
+        footer.setSpacing(12)
+        self.support = QLabel()
+        self.support.setFont(secondary_font)
+        self.support.setTextFormat(Qt.TextFormat.RichText)
+        self.support.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.support.setOpenExternalLinks(True)
+        self.support.setWordWrap(True)
+        self.support.setAccessibleName("Support email")
+        self._render_support()
+        footer.addWidget(self.support)
+
+        self.buttons = QDialogButtonBox(self)
         self.submit = QPushButton("Activate")
-        buttons.addButton(self.submit, QDialogButtonBox.ButtonRole.AcceptRole)
+        self.buttons.addButton(self.submit, QDialogButtonBox.ButtonRole.AcceptRole)
+        cancel = self.buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
+        assert cancel is not None
+        self.cancel = cancel
+        self.cancel.setAutoDefault(False)
+        self.cancel.setDefault(False)
+        self.submit.setAutoDefault(True)
         self.submit.setDefault(True)
+        self.submit.setEnabled(False)
         self.submit.clicked.connect(self.start)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        self.buttons.rejected.connect(self.reject)
+        footer.addWidget(self.buttons)
+        layout.addLayout(footer)
+
+        self.setTabOrder(self.key, self.support)
+        self.setTabOrder(self.support, self.submit)
+        self.setTabOrder(self.submit, self.cancel)
+        self.key.textChanged.connect(self._key_changed)
         self.key.setFocus()
+
+        key_min_w = QFontMetrics(key_font).horizontalAdvance(KEY_PLACEHOLDER) + 48
+        preferred = max(480, key_min_w + 48)
+        adaptive_window.set_content_preferred_width(self, 440, preferred)
+        self._layout_controller = adaptive_window.register_adaptive_window(self, adaptive_window.WindowRole.TRANSACTIONAL)
         if path is None or device is None:
-            self.status.setText("Could not read the device fingerprint or application data location. Restart and retry.")
-            self.key.setEnabled(False)
-            self.submit.setEnabled(False)
+            self.complete(DEVICE_FAILURE)
+
+    def changeEvent(self, event: QEvent | None) -> None:
+        super().changeEvent(event)
+        if event is not None and event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange):
+            if hasattr(self, "support"):
+                self._render_support()
+
+    def event(self, event: QEvent | None) -> bool:
+        # QWidget delivers device-pixel-ratio changes through event(), outside changeEvent().
+        if event is not None and event.type() == QEvent.Type.DevicePixelRatioChange and hasattr(self, "_header_icon"):
+            self._scale_header_icon()
+        return super().event(event)
+
+    def _scale_header_icon(self) -> None:
+        dpr = self.devicePixelRatioF()
+        pixels = round(36 * dpr)
+        pixmap = QPixmap(ICON).scaled(
+            pixels, pixels, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
+        )
+        pixmap.setDevicePixelRatio(dpr)
+        self._header_icon.setPixmap(pixmap)
+
+    def _render_support(self) -> None:
+        link = qt_layout.readable_link_color(self.palette()).name()
+        self.support.setText(
+            f'Need help or moving to a new computer? Email <a style="color: {link}" href="mailto:{SUPPORT}">{SUPPORT}</a>.'
+        )
+
+    def _set_status(self, text: str, *, error: bool = False, activating: bool = False) -> None:
+        self._error_shown = error
+        if error:
+            qt_layout.style_inline_error(self.status)
+        else:
+            qt_layout.clear_inline_error(self.status)
+        self.status.setText(text)
+        self.status.setVisible(bool(text))
+        self.progress.setVisible(activating)
+        layout = self.layout()
+        if layout is not None:
+            layout.activate()
+        self.resize(self.width(), self.sizeHint().height())
+
+    def _key_changed(self) -> None:
+        if self._error_shown:
+            self._set_status("")
+        self.submit.setEnabled(self.key.isEnabled() and bool(self.key.text().strip()))
 
     def start(self) -> None:
         if self.path is None or self.device is None or not self.submit.isEnabled():
             return
-        self.status.setText("Activating…")
         self.key.setEnabled(False)
         self.submit.setEnabled(False)
-        activate(self.manager, self.key.text(), self.device, self.path, self.complete)
+        self.submit.setText(ACTIVATING)
+        self.setFocus()
+        self._set_status(ACTIVATING, activating=True)
+        self._reply = activate(self.manager, self.key.text(), self.device, self.path, self.complete)
 
-    def complete(self, error: str | None) -> None:
+    def complete(self, error: ActivationError | None) -> None:
+        self._reply = None
+        if self._rejected:
+            return
+        self.submit.setText("Activate")
         if error is None:
+            self.cancel.setEnabled(False)
             self.key.clear()
-            self.accept()
+            self._set_status("Activated. Starting RC MetaStudio…")
+            QTimer.singleShot(500, self.accept)
+            return
+
+        if error.kind is ErrorKind.DEVICE:
+            self.key.setEnabled(False)
+            self.submit.setEnabled(False)
+            self.submit.setAutoDefault(False)
+            self.submit.setDefault(False)
+            self.cancel.setText("Close")
+            self.cancel.setDefault(True)
+            self.cancel.setFocus()
         else:
-            self.status.setText(error)
             self.key.setEnabled(True)
             self.submit.setEnabled(True)
+            if error.kind is ErrorKind.KEY:
+                self.key.setFocus()
+                self.key.selectAll()
+            else:
+                self.submit.setFocus()
+        self._set_status(error.message, error=True)
+
+    def reject(self) -> None:
+        if not self.cancel.isEnabled():
+            return
+        self._rejected = True
+        if self._reply is not None and self._reply.isRunning():
+            self._reply.abort()
+        super().reject()
 
 
 def main() -> int:

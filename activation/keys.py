@@ -9,6 +9,7 @@ TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"
 
 
 def normalize_key(value: str) -> str:
+    value = value.translate(str.maketrans("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u00a0", "------- "))
     if value.isascii():
         canonical = value.translate(str.maketrans("", "", "- \t\r\n")).upper()
         if KEY.fullmatch(canonical):

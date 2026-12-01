@@ -1,0 +1,45 @@
+light: windows, Qt=6.12.0, PyQt=6.12.0, scale=1
+light-01-empty: 480 × 394 logical pixels
+light-02-filled: 480 × 394 logical pixels
+light-03-activating: 480 × 428 logical pixels
+Cancel aborted the active reply and the completion did not change the dialog.
+light-04-bad-format: 480 × 448 logical pixels
+light-05-denied: 480 × 464 logical pixels
+light-06-bad-request: 480 × 448 logical pixels
+light-07-unavailable: 480 × 464 logical pixels
+light-08-rate-limited: 480 × 416 logical pixels
+light-09-not-configured: 480 × 448 logical pixels
+light-10-invalid-license: 480 × 448 logical pixels
+light-11-save-failure: 480 × 448 logical pixels
+light-13-success: 480 × 416 logical pixels
+light-12-device-failure: 480 × 464 logical pixels
+dark: windows, Qt=6.12.0, PyQt=6.12.0, scale=1
+dark-01-empty: 480 × 394 logical pixels
+dark-02-filled: 480 × 394 logical pixels
+dark-03-activating: 480 × 428 logical pixels
+Cancel aborted the active reply and the completion did not change the dialog.
+dark-04-bad-format: 480 × 448 logical pixels
+dark-05-denied: 480 × 464 logical pixels
+dark-06-bad-request: 480 × 448 logical pixels
+dark-07-unavailable: 480 × 464 logical pixels
+dark-08-rate-limited: 480 × 416 logical pixels
+dark-09-not-configured: 480 × 448 logical pixels
+dark-10-invalid-license: 480 × 448 logical pixels
+dark-11-save-failure: 480 × 448 logical pixels
+dark-13-success: 480 × 416 logical pixels
+dark-12-device-failure: 480 × 464 logical pixels
+light-150: windows, Qt=6.12.0, PyQt=6.12.0, scale=1.5
+light-150-01-empty: 480 × 394 logical pixels
+light-150-02-filled: 480 × 394 logical pixels
+light-150-03-activating: 480 × 428 logical pixels
+Cancel aborted the active reply and the completion did not change the dialog.
+light-150-04-bad-format: 480 × 448 logical pixels
+light-150-05-denied: 480 × 464 logical pixels
+light-150-06-bad-request: 480 × 448 logical pixels
+light-150-07-unavailable: 480 × 464 logical pixels
+light-150-08-rate-limited: 480 × 416 logical pixels
+light-150-09-not-configured: 480 × 448 logical pixels
+light-150-10-invalid-license: 480 × 448 logical pixels
+light-150-11-save-failure: 480 × 448 logical pixels
+light-150-13-success: 480 × 416 logical pixels
+light-150-12-device-failure: 480 × 464 logical pixels

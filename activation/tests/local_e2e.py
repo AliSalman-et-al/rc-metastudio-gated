@@ -10,20 +10,23 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from PyQt6.QtCore import QEventLoop
+from PyQt6.QtCore import QEventLoop, QStandardPaths
 from PyQt6.QtNetwork import QNetworkAccessManager
 from PyQt6.QtWidgets import QApplication
 
+from rc_metastudio import launch
+
 from activation.admin import ALPHABET, ROOT, WORKER, display_key
-from activation.client import DENIED, activate
+from activation.client import DENIED, ActivationError, activate, license_path
 from activation.device import device_id
-from activation.keys import normalize_key
+from activation.keys import decode_base64url, normalize_key
 from activation.license import DOMAIN, cached_license, valid_license
 from activation.scripts.check_packaged_dialog import check_dialog
 
@@ -55,11 +58,11 @@ def redeem(url: str, key: str, device: str) -> tuple[int, bytes]:
 def qt_activate(
     manager: QNetworkAccessManager, url: str, key: str, device: str, license_file: Path,
     trusted: Mapping[str, bytes],
-) -> str | None:
+) -> ActivationError | None:
     loop = QEventLoop()
-    results: list[str | None] = []
+    results: list[ActivationError | None] = []
 
-    def complete(error: str | None) -> None:
+    def complete(error: ActivationError | None) -> None:
         results.append(error)
         loop.quit()
 
@@ -118,11 +121,67 @@ def verify_offline(path: Path, trusted: dict[str, bytes]) -> None:
     subprocess.run([sys.executable, "-c", proof, str(path), KID, trusted[KID].hex()], check=True, timeout=10)
 
 
+@contextmanager
+def isolated_license() -> Generator[Path]:
+    QStandardPaths.setTestModeEnabled(True)
+    try:
+        path = license_path()
+        # Refuse to use an existing directory, including any other test's data.
+        path.parent.mkdir(parents=True)
+        try:
+            yield path
+        finally:
+            path.unlink(missing_ok=True)
+            path.parent.rmdir()
+    finally:
+        QStandardPaths.setTestModeEnabled(False)
+
+
+def verify_version_upgrade(path: Path, version: str, trusted: dict[str, bytes]) -> None:
+    bumped = "0.8.1" if version == "0.8.0" else "0.8.0"
+    proof = """
+import sys
+from pathlib import Path
+
+from PyQt6.QtCore import QStandardPaths
+from PyQt6.QtWidgets import QApplication
+
+from activation.client import license_path
+from activation.device import device_id
+from activation.license import cached_license
+from rc_metastudio import launch
+
+app = QApplication([])
+launch.configure_application(app)
+QStandardPaths.setTestModeEnabled(True)
+assert app.applicationVersion() == sys.argv[1]
+assert license_path() == Path(sys.argv[3])
+app.setApplicationVersion(sys.argv[2])
+path = license_path()
+assert path == Path(sys.argv[3])
+assert sys.argv[1] not in str(path) and sys.argv[2] not in str(path)
+assert cached_license(path, device_id(), {sys.argv[4]: bytes.fromhex(sys.argv[5])})
+"""
+    subprocess.run(
+        [sys.executable, "-c", proof, version, bumped, str(path), KID, trusted[KID].hex()],
+        check=True, timeout=10,
+    )
+    print(f"Fresh process upgraded {version} to {bumped}, used the same version-free license path "
+          "and accepted the cached license.")
+
+
+def issued_at(envelope: bytes) -> str:
+    outer = json.loads(envelope)
+    payload = json.loads(decode_base64url(outer["payload"]))
+    return str(payload["issued_at"])
+
+
 def local(evidence: Path) -> None:
     app = QApplication([])
+    launch.configure_application(app)
     manager = QNetworkAccessManager(app)
     evidence.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="rcms-activation-") as temporary:
+    with isolated_license() as license_file, tempfile.TemporaryDirectory(prefix="rcms-activation-") as temporary:
         scratch = Path(temporary)
         work = scratch / "worker"
         work.mkdir()
@@ -169,7 +228,6 @@ def local(evidence: Path) -> None:
                         time.sleep(0.1)
                 else:
                     raise AssertionError("Local Wrangler did not listen.")
-                license_file = scratch / "settings" / "license.json"
                 device = device_id()
                 keys = run_admin(env, "issue", "--count", "3", "--to", "Local test recipient").splitlines()
                 assert len(keys) == 3
@@ -186,10 +244,28 @@ def local(evidence: Path) -> None:
                 assert status == 200, status
                 assert not license_file.exists()
                 time.sleep(1.05)
-                assert qt_activate(manager, url, keys[0].lower(), device, license_file, trusted) is None
+                formatted_key = "\u00a0" + "".join(
+                    part + separator for part, separator in zip(
+                        keys[0].lower().split("-"), "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u00a0",
+                        strict=True,
+                    )
+                )
+                assert qt_activate(manager, url, formatted_key, device, license_file, trusted) is None
                 stored = license_file.read_bytes()
                 assert cached_license(license_file, device, trusted) and normalize_key(keys[0]).encode() not in stored
-                print("Qt activation verified the Worker signature and saved a usable offline license.")
+                print("Qt activation normalized seven Unicode dash variants and NBSP, verified the Worker "
+                      "signature and saved a usable offline license.")
+                verify_version_upgrade(license_file, app.applicationVersion(), trusted)
+
+                original_issued_at = issued_at(stored)
+                license_file.unlink()
+                assert not cached_license(license_file, device, trusted)
+                assert qt_activate(manager, url, keys[0], device, license_file, trusted) is None
+                restored = license_file.read_bytes()
+                assert cached_license(license_file, device, trusted)
+                assert issued_at(restored) == original_issued_at
+                print(f"Re-entering the same key after deleting license.json restored the original "
+                      f"issued_at ({original_issued_at}) on the same device.")
 
                 assert discarded == stored and redeem(url, keys[0], device) == (200, stored)
                 assert qt_activate(manager, url, keys[0], SECOND, scratch / "denied.json", trusted) == DENIED
