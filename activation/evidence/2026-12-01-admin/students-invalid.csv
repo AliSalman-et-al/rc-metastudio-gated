@@ -1,0 +1,4 @@
+name,email,workshop
+Valid,valid@example.test,March 2026
+Invalid,not-an-email,March 2026
+,empty@example.test,March 2026

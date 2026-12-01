@@ -31,12 +31,12 @@ jobs:
         env:
           RCMS_STAGING_URL: ${{ vars.RCMS_STAGING_URL }}
           RCMS_STAGING_PUBLIC_KEY: ${{ vars.RCMS_STAGING_PUBLIC_KEY }}
-          RCMS_STAGING_HMAC_SECRET_B64: ${{ secrets.RCMS_STAGING_HMAC_SECRET_B64 }}
+          RCMS_STAGING_ADMIN_TOKEN: ${{ secrets.RCMS_STAGING_ADMIN_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p artifacts/activation-staging
-          if [[ -z "$RCMS_STAGING_HMAC_SECRET_B64" ]]; then
-            echo 'Staging HMAC secret absent; activation skipped.' | tee artifacts/activation-staging/result.log
+          if [[ -z "$RCMS_STAGING_ADMIN_TOKEN" ]]; then
+            echo 'Staging admin token absent; activation skipped.' | tee artifacts/activation-staging/result.log
             exit 0
           fi
           echo 'uv run --locked python -m activation.tests.local_e2e --staging' | tee artifacts/activation-staging/result.log

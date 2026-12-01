@@ -1,0 +1,78 @@
+Signed in as First Admin
+1. Issue keys
+2. Find a student
+3. Show a student's key again
+4. Move a student to a new computer
+5. Revoke a key
+6. List keys
+7. Recent activity
+8. Set up / change my token
+9. Quit
+
+Choose 1–9: Issue for 1. One student or 2. CSV file: Student name (e.g. Ada Student): Student email (e.g. ada@example.com): Enter an email like ada@example.com.
+Student email (e.g. ada@example.com): Workshop (e.g. March 2026): Subject: Your RC MetaStudio license key
+
+Hi Guided Student,
+
+Your RC MetaStudio license key is:
+RCMS-JFH7-38QY-K94T-GJVV-SUPL-USTY-7AFX
+
+Download RC MetaStudio from [insert the RC MetaStudio download link].
+Each key activates one computer.
+
+If you need help, email contactresearchconsultancy@gmail.com.
+
+Signed in as First Admin
+1. Issue keys
+2. Find a student
+3. Show a student's key again
+4. Move a student to a new computer
+5. Revoke a key
+6. List keys
+7. Recent activity
+8. Set up / change my token
+9. Quit
+
+Choose 1–9: Search by name, email, workshop, or key ID: key_id       name            email                    workshop     status
+JFH738QYK94T Guided Student  guided@example.test      June 2026    unused
+Signed in as First Admin
+1. Issue keys
+2. Find a student
+3. Show a student's key again
+4. Move a student to a new computer
+5. Revoke a key
+6. List keys
+7. Recent activity
+8. Set up / change my token
+9. Quit
+
+Choose 1–9: Student email, key ID, or full key: Student: Guided Student
+Email: guided@example.test
+Workshop: June 2026
+Key ID: JFH738QYK94T
+Move this student to a new computer? [y/N] Cancelled.
+Signed in as First Admin
+1. Issue keys
+2. Find a student
+3. Show a student's key again
+4. Move a student to a new computer
+5. Revoke a key
+6. List keys
+7. Recent activity
+8. Set up / change my token
+9. Quit
+
+Choose 1–9: Workshop (Enter for all): key_id       name            email                    workshop     status
+JFH738QYK94T Guided Student  guided@example.test      June 2026    unused
+Signed in as First Admin
+1. Issue keys
+2. Find a student
+3. Show a student's key again
+4. Move a student to a new computer
+5. Revoke a key
+6. List keys
+7. Recent activity
+8. Set up / change my token
+9. Quit
+
+Choose 1–9: Goodbye.

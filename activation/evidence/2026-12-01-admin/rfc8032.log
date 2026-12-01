@@ -1,0 +1,6 @@
+test_rfc_vectors_and_invalid_encodings (activation.tests.test_ed25519.Ed25519Tests.test_rfc_vectors_and_invalid_encodings) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.019s
+
+OK

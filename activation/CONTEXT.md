@@ -14,15 +14,37 @@ The project that distributes RC MetaStudio with activation.
 
 A downstream RC MetaStudio release that requires activation before first use.
 
+## Administration
+
+**Owner**
+
+The person with the Cloudflare login who deploys the Worker and adds or removes admins through D1.
+
+**Admin**
+
+A person who issues keys and manages recipient licenses through the Worker API.
+
+**Admin token**
+
+A private bearer credential issued by the owner to one admin. D1 stores its SHA-256 hash while the token is active.
+
+**Recipient**
+
+The person receiving an activation key. D1 records their name and email with the issued key.
+
+**Workshop**
+
+The label linking a key to a training cohort. The same email can have active keys for different workshops.
+
 ## Licensing
 
 **Activation key**
 
-A credential the owner gives a recipient to activate one device.
+A credential an admin gives a recipient to activate one device.
 
 **Key ID**
 
-The public reference the owner uses to manage an activation key.
+The public reference an admin uses to manage an activation key.
 
 **Device hash**
 

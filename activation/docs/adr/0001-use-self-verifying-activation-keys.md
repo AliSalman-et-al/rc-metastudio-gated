@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+The key format and HMAC derivation remain accepted. [ADR 0004](0004-administer-licenses-through-a-worker-api.md) supersedes offline issuance, tag-only redemption, owner access to the issuance secret, and the recipient ledger.
 
 ## Context
 

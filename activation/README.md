@@ -4,40 +4,87 @@ A gated release asks for an activation key on first use. It binds the key to an 
 
 The gate is a courtesy lock. Recipients can modify, build and redistribute the GPL-covered source under the upstream license. Each gated release tag points to the source used to build its packages, with an upstream tag commit as its parent. Include that source and the required GPL and other notices when distributing the binaries. The packaged upstream qualification commands retain their automation bypass.
 
-## Set up staging and production
+## Admin quick start
 
-Install Node.js (Wrangler requires Node 20 or later), Python, and GitHub CLI. Use a private directory outside the repository with access limited to you. Keep an encrypted backup of both Worker secret files and the owner ledgers.
+### Install Python and save the script
 
-1. In `activation/worker`, run `npm ci` and `npx wrangler login`. Enable your account's workers.dev hostname. Run `npx wrangler d1 create rcms-activation-staging` and `npx wrangler d1 create rcms-activation-production`. Replace the respective placeholder D1 IDs in `wrangler.toml`. The top-level D1 binding is for local testing.
-2. Apply the migrations with `npx wrangler d1 migrations apply rcms-activation-staging --remote --env staging`. Repeat for `rcms-activation-production` with `--env production`.
-3. From the repo root, run `node activation/scripts/worker_secrets.mjs staging /private/staging.secrets.json --generate-only`. Repeat with `production` and a different file. The script prints the raw 32-byte public key as hex and the key ID. Run each command again with `--upload` to stream the HMAC secret, signing key and renewal verification keys to Wrangler. If Wrangler prompts to create the named Worker first, deploy it before uploading and rerun `--upload`. Verify you are operating on the intended Cloudflare account and named environment. The Worker returns 503 until its secrets are configured.
-4. In `activation/worker`, run `npx wrangler deploy --env staging` and `npx wrangler deploy --env production`. Use the production workers.dev URL followed by `/v1/activate` for `WORKER_URL` in `activation/license.py`. Add the production public key as `"rcms-2026-01": bytes.fromhex("…")` to `TRUSTED_KEYS`. Commit the endpoint, database IDs and production public key. Staging public keys stay outside the shipped trust store.
-5. Set the downstream repository variables `RCMS_STAGING_URL` (full HTTPS endpoint) and `RCMS_STAGING_PUBLIC_KEY` (raw hex). Set the repository secret `RCMS_STAGING_HMAC_SECRET_B64` to the staging secret only. Run **Gated staging activation** on master. Each runner issues a throwaway staging key privately for its own device.
-6. Run `python activation/scripts/apple_secrets.py` from a private terminal. It prompts for six values and sends them to this repository via `gh secret set` on stdin. The certificate prompt accepts base64 or a .p12 path. Leave the keychain password empty to generate it. Use `--dry-run` to list the names and destination.
-7. In GitHub's fine-grained personal access token settings, select `AliSalman-et-al` as the resource owner and `rc-metastudio-gated` as the only repository. Grant **Contents** and **Workflows** read/write access. Save the token in the downstream repository's **Settings → Secrets and variables → Actions** as `RCMS_UPSTREAM_SYNC_TOKEN`. The sync workflow uses its GitHub Actions token to report issues. [Creating a fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+- **Windows.** Get a Python 3.10 or newer installer from [Python for Windows](https://www.python.org/downloads/windows/). Run it, select **Add python.exe to PATH** if offered, and complete the installation. Open PowerShell and run `py --version`.
+- **macOS.** Get a Python 3.10 or newer macOS installer from [Python for macOS](https://www.python.org/downloads/macos/). Open the downloaded package and follow the installer. In Finder, open **Applications → Python 3.x** and double-click **Install Certificates.command**. Open Terminal and run `python3 --version`.
 
-The Worker rate limits by source IP to approximately 30 activation and renewal requests combined per minute per edge location. D1 stores key IDs, fingerprints and activation, check-in and revocation times. The Worker never logs request bodies or credentials. Check Cloudflare request and CPU usage after deployment. [Workers rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+Save [rcms-admin.py](https://raw.githubusercontent.com/AliSalman-et-al/rc-metastudio-gated/master/activation/admin/rcms-admin.py) in a private folder, for example `RCMS-License-Admin` in your home folder. If your GitHub account cannot download the file, ask the owner for a copy. Keep the folder out of shared or synced drives such as OneDrive, iCloud Drive or Google Drive.
 
-## Issue, find, reset and revoke
+Open PowerShell or Terminal and use `cd` to enter that folder. On Windows, run `py rcms-admin.py setup`. On macOS, run `python3 rcms-admin.py setup`. Paste the token the owner sent, then press Enter. The token stays hidden while you paste it. Setup verifies your name and saves the token in `.env` beside the script. If the owner provided an additional URL setting, save that line in `.env` before running setup. If your token leaks, ask the owner to remove your old admin entry and add a new one, then run setup again.
 
-Run `activation/rcms-admin` on macOS or Linux, `activation\rcms-admin.cmd` on Windows, or `python -m activation.admin` from the repository root. Put `--env staging` or `--env production` before the subcommand. The CLI prompts for the environment's HMAC secret for `issue` and `key`, or reads `RCMS_STAGING_HMAC_SECRET_B64` or `RCMS_PRODUCTION_HMAC_SECRET_B64` from the process environment. Avoid shell traces, shared terminals and transcripts when issuing or regenerating keys.
+### Work with students
 
-| Subcommand | Operation |
+Run `py rcms-admin.py` on Windows or `python3 rcms-admin.py` on macOS to open the menu. Check the **Signed in as** line before working with student records.
+
+1. To issue one key, choose **1 → One student** and enter their name, email and workshop. Copy the displayed subject and message into an email to that student.
+2. To issue several keys, fill in [students-example.csv](admin/students-example.csv) using the headers `name,email,workshop`. In Excel, save as **CSV UTF-8**. Choose **1 → CSV file** and enter the saved file's path. The script reports rows to fix before issuing any keys. It saves `students-keys.csv` alongside `students.csv`. Keep this output private and email each recipient only their own key.
+3. To move a student to a new computer, choose **4**, look up their email, and confirm the displayed student and workshop. They can use the same key on the replacement computer.
+4. To permanently revoke a key, choose **5**, look up the student, and confirm the displayed student and workshop.
+5. Use **2** to search by name, email, workshop or key ID, and **3** to show a key again.
+
+If the same email has several workshop or replacement keys, choose the right record from the list. To retry interrupted bulk issuance, use the original input. The service returns the same active keys as `existing`. Choose a new output file or approve replacing the earlier one.
+
+### Run subcommands from scripts
+
+`RCMS_ADMIN_TOKEN` and `RCMS_ADMIN_URL` in the process environment override the settings in the script's adjacent `.env`. That file accepts `KEY=VALUE`, comments starting with `#`, optional single or double quotes and a UTF-8 BOM. The URL defaults to the Worker origin set by the owner in the script. Use HTTPS or use HTTP on `127.0.0.1` or `::1` for local tests. Supply credentials through the environment or `.env`.
+
+Use `--json` for one JSON result on stdout and messages on stderr. In an error result, `code` is the exit code, `error` explains the next step, and ambiguity adds `candidates`. Use `--no-input` to fail when a prompt is needed and `--yes` to approve confirmations, including replacing an existing output file. Use key IDs in shell commands to keep full keys out of shell history.
+
+```text
+python rcms-admin.py --json --no-input whoami
+python rcms-admin.py --json --no-input issue --name "Ada Student" --email ada@example.test --workshop "March 2026"
+python rcms-admin.py --json --no-input issue --csv students.csv --out march-keys.csv
+python rcms-admin.py --json --no-input find ada@example.test
+python rcms-admin.py --json --no-input show-key ABCDEFGHJKLM
+python rcms-admin.py --json --no-input --yes reset ABCDEFGHJKLM
+python rcms-admin.py --json --no-input --yes revoke ABCDEFGHJKLM
+python rcms-admin.py --json --no-input list --workshop "March 2026"
+python rcms-admin.py --json --no-input activity --limit 25
+```
+
+| Exit | Meaning |
 | --- | --- |
-| `issue --count 2 --to "First recipient" --to "Second recipient"` | Generate keys offline, record their IDs and recipients, and print keys in issuance order. Email each key individually. |
-| `key KEY_ID` | Regenerate the display key from its ID and the environment's secret. |
-| `find recipient` | Find IDs by case-insensitive text in the ledger. |
-| `status KEY_ID` | Inspect activation and revocation timestamps in D1. Empty timestamps mean D1 has no corresponding record. |
-| `reset KEY_ID` | Remove the device binding. The old device is denied at its next renewal, and the key can activate a replacement. |
-| `revoke KEY_ID` | Permanently deny activation and renewal. For transfer, revoke and issue a replacement key. |
+| 0 | Success or user declined a confirmation |
+| 2 | Usage, validation, file or prompt error |
+| 3 | Missing, invalid or removed token |
+| 4 | Key not found |
+| 5 | Network, rate limit or service error |
+| 6 | Conflict or ambiguous key |
 
-Commands with `KEY_ID` also accept the full key. Prefer the ID to keep the key out of shell history. `status`, `reset` and `revoke` use Wrangler's configured Cloudflare credentials by default. Append `--local` to use the local Worker database. For local testing with an isolated Wrangler state directory, set `RCMS_LOCAL_D1_STATE` to the same path as Wrangler's `--persist-to`.
-
-The ledger defaults to `~/RCMS-Licensing/ledger-staging.csv` or `~/RCMS-Licensing/ledger-production.csv`. Override the path with `RCMS_STAGING_LEDGER` or `RCMS_PRODUCTION_LEDGER`, pointing outside this repository. The ledger contains key IDs, recipients and issuance times. Back up the ledger and HMAC secret together. If printing keys is interrupted after an issue run, recover the IDs with `find` and regenerate with `key`. If an interrupted write leaves a `.lock` or `.tmp`, first ensure no issue process is running. The main CSV contains the last committed ledger. Move the leftover files aside privately before retrying.
+### What reset and revocation do
 
 Reset and revoke cut off the old device at its next renewal. On a device that launches the app while online, renewal is due within seven days of the last successful check-in. An offline license permits new launches for at most 30 days from that check-in. A denial during background renewal leaves the current session running and shows the inactive state on the next launch. There is no warning before expiry. After expiry the app reconnects on launch, and the recipient can retry or enter a key. Direct recipients who need help to contactresearchconsultancy@gmail.com.
 
 The Worker accepts `POST /v1/renew` over HTTPS with an `application/json` body up to 2 KiB. Send `{"license": {"kid": "...", "payload": "...", "signature": "..."}}` using the stored envelope object. The Worker accepts expired signed licenses for an active device binding and returns a fresh signed envelope. A missing or revoked binding returns a generic HTTP 403.
+
+## Owner setup and deployment
+
+Install Node.js 20 or later, Python and GitHub CLI. Keep Worker secret backups encrypted and outside the repository. D1 contains recipient names and email addresses, workshop labels, key and device records, admins, and audit history. Restrict Cloudflare access to the owner and protect D1 backups.
+
+1. In `activation/worker`, run `npm ci` and `npx wrangler login`. Enable the account's workers.dev hostname. Run `npx wrangler d1 create rcms-activation-staging` and `npx wrangler d1 create rcms-activation-production`. Replace the respective placeholder D1 IDs in `wrangler.toml`. The top-level database is for local use.
+2. Run `npx wrangler d1 migrations apply rcms-activation-staging --remote --env staging`. Repeat for `rcms-activation-production` with `--env production`.
+3. From the repo root, run `node activation/scripts/worker_secrets.mjs staging /private/staging.secrets.json --generate-only`. Repeat with `production` and a different backup path. Run each command again with `--upload` to upload the HMAC and signing configuration. If Wrangler requires the named Worker to exist, deploy first and retry the upload. The Worker returns 503 until its secrets are configured. Keep the HMAC secret with the Worker and its private recovery material.
+4. In `activation/worker`, run `npx wrangler deploy --env staging` and `npx wrangler deploy --env production`. Set `WORKER_URL` in `activation/license.py` to the production URL with `/v1/activate` and add the production public key to `TRUSTED_KEYS`. Set `PRODUCTION_URL` in `activation/admin/rcms-admin.py` to the same origin without the path. Set `DOWNLOAD_URL` to the student download page. Edit `EMAIL_BODY` in that file to update the message. Commit the endpoints, D1 IDs and production public key before distributing the files.
+5. Set repository variables `RCMS_STAGING_URL` (full activation URL) and `RCMS_STAGING_PUBLIC_KEY` (raw hex). The **Gated staging activation** workflow uses a dedicated staging admin token in `RCMS_STAGING_ADMIN_TOKEN` to issue throwaway keys. Run the workflow on master once staging is configured.
+6. Run `python activation/scripts/apple_secrets.py` from a private terminal. It prompts for six values and sends them to this repository via `gh secret set` on stdin. The certificate prompt accepts base64 or a .p12 path. Leave the keychain password empty to generate it. Use `--dry-run` to list the names and destination.
+7. In GitHub's fine-grained personal access token settings, select `AliSalman-et-al` as the resource owner and `rc-metastudio-gated` as the only repository. Grant **Contents** and **Workflows** read/write access. Save the token in the downstream repository's **Settings → Secrets and variables → Actions** as `RCMS_UPSTREAM_SYNC_TOKEN`. The sync workflow uses its GitHub Actions token to report issues. [Creating a fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+### Add, list or remove admins
+
+Run these commands from the downstream checkout with the owner's Wrangler login. Start by adding each of the two admins individually.
+
+```text
+python activation/scripts/owner_admins.py --env production add "Alex Admin"
+python activation/scripts/owner_admins.py --env production list
+python activation/scripts/owner_admins.py --env production remove "Alex Admin"
+```
+
+Send the admin the script or download link, the private token line, and the quick start. Include `RCMS_ADMIN_URL` only when they need an origin other than the one configured in the script. The token is displayed once. For replacement, remove the old entry and add the same name again to issue a different token. Removal retains past audit entries and ends access for later requests. To test locally, use `--local` and optionally set `RCMS_LOCAL_D1_STATE` to Wrangler's `--persist-to` path.
+
+The owner script passes changes to Wrangler as private SQL files. Remote ingestion can temporarily make D1 unavailable and returns execution counts. The remote roster uses a separate fixed, read-only query for active names. The Worker rate limits activation and renewal by source IP at 30 requests per minute per edge location. The admin API uses a separate limit of 120 requests per minute per source IP and per admin, also per edge location. Responses use `Cache-Control: no-store`. The Worker keeps request bodies and credentials out of logs. [Workers rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 
 ## Release and distribute
 
@@ -52,8 +99,8 @@ Keep the upstream organization and application names unchanged and keep every pr
 
 For signing-key rotation, run the secret script with `--generate-only NEW_KID` and a new backup path. Copy the active HMAC secret from the current private backup into the new backup before uploading it. Ship and distribute a client version that trusts both public keys before switching the Worker's `RCMS_SIGNING_KID` and private key. Before upload, add `previous_public_keys` to the new private backup as an object mapping all previous key IDs to their raw hex public keys. The setup script includes these with the new public key so the Worker can renew licenses signed before the rotation. Rotate during a maintenance window because separate changes to the keys and identifier can temporarily interrupt activation or renewal. Clients need the new verification key before they can accept the resulting licenses. Keep the current HMAC secret during signing rotation. Replacing the HMAC secret invalidates all outstanding keys from the old secret for future redemption, including keys needed for reset. Reissue them under the new secret.
 
-Before retiring the endpoint, tell users how long first activation and resets will remain available. Existing installations can start offline until the current license expires, at most 30 days after the last successful check-in. Preserve source tags and release notices and keep protected backups of the ledgers and secrets according to the owner's retention policy.
+Before retiring the endpoint, tell users how long first activation and resets will remain available. Existing installations can start offline until the current license expires, at most 30 days after the last successful check-in. Preserve source tags and release notices and keep protected backups of D1 and Worker secrets according to the owner's retention policy.
 
 ## Local verification
 
-The [local evidence and rerun instructions](evidence/2026-12-01-renewal/README.md) cover strict typing, Worker typing, RFC 8032 vectors, the local Worker and D1, and the signing interop fixture. Local tests create isolated throwaway secrets and state outside this checkout.
+The [local evidence and rerun instructions](evidence/2026-12-01-admin/README.md) cover strict typing, Worker typing, RFC 8032 vectors, the local Worker and D1, and the signing interop fixture. Local tests create isolated throwaway secrets and state outside this checkout.

@@ -1,6 +1,7 @@
 """Drive Qt networking, the Worker, local D1 and the owner CLI."""
 
 import base64
+import hmac
 import json
 import os
 import secrets
@@ -25,14 +26,15 @@ from PyQt6.QtWidgets import QApplication
 
 from rc_metastudio import launch
 
-from activation.admin import ALPHABET, ROOT, WORKER, display_key
+from activation.tests.admin_e2e import CLI, ROOT, check_throttle, machine, students
 from activation.client import DENIED, INACTIVE, OFFLINE_EXPIRED, ActivationError, activate, license_path
 from activation.entry import RECONNECTING, ActivationDialog, launch_licensed
 from activation.device import device_id
-from activation.keys import decode_base64url, normalize_key
+from activation.keys import ALPHABET, decode_base64url, normalize_key
 from activation.license import DOMAIN, LicenseState, valid_license
 from activation.scripts.check_packaged_dialog import check_dialog
 
+WORKER = ROOT / "activation/worker"
 KID = "rcms-2026-01"
 FIRST = "a" * 64
 SECOND = "b" * 64
@@ -83,13 +85,10 @@ def qt_activate(
     return results[0]
 
 
-def run_admin(environment: dict[str, str], *arguments: str) -> str:
-    result = subprocess.run(
-        [sys.executable, "-m", "activation.admin", "--env", "staging", *arguments],
-        cwd=ROOT, env=environment, capture_output=True, text=True, timeout=40,
-    )
-    assert result.returncode == 0, result.stderr
-    return result.stdout.strip()
+def unregistered_key(secret: bytes) -> str:
+    key_id = "".join(secrets.choice(ALPHABET) for _ in range(12))
+    bits = int.from_bytes(hmac.digest(secret, b"rcms-key-v1\0" + key_id.encode("ascii"), "sha256")[:10], "big")
+    return "RCMS" + key_id + "".join(ALPHABET[(bits >> shift) & 31] for shift in range(75, -1, -5))
 
 
 def wrong_product(envelope: bytes, pkcs8: str) -> bytes:
@@ -244,6 +243,7 @@ import { handle } from "./index";
 export default {
   fetch(request: Request, env: Parameters<typeof handle>[1]) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/v1/admin/")) return handle(request, env, new Date());
     const [, stamp, ...path] = url.pathname.split("/");
     url.pathname = "/" + path.join("/");
     return handle(new Request(url, request), env, new Date(Number(stamp)));
@@ -268,8 +268,7 @@ export default {
         )
         state = str(scratch / "d1")
         env = {
-            **os.environ, "RCMS_STAGING_HMAC_SECRET_B64": secret,
-            "RCMS_STAGING_LEDGER": str(scratch / "ledger.csv"),
+            **{key: value for key, value in os.environ.items() if key not in ("RCMS_ADMIN_TOKEN", "RCMS_ADMIN_URL")},
             "RCMS_LOCAL_D1_STATE": state, "WRANGLER_SEND_METRICS": "false",
         }
         subprocess.run(
@@ -294,17 +293,15 @@ export default {
 
         def requests() -> list[str]:
             return [line for line in worker_log.read_text(encoding="utf-8", errors="replace").splitlines()
-                    if line.startswith("[wrangler:info] POST /") and "/v1/" in line]
+                    if line.startswith(("[wrangler:info] POST /", "[wrangler:info] GET /")) and "/v1/" in line]
 
         try:
             with running_worker(dev_command, work, env, port, worker_log):
-                keys = run_admin(env, "issue", "--count", "3", "--to", "Local test recipient").splitlines()
-                assert len(keys) == 3
+                base = f"http://127.0.0.1:{port}"
+                admin, keys = students(base, env, scratch, evidence)
                 ids = [normalize_key(key)[4:16] for key in keys]
-                assert run_admin(env, "key", ids[0]) == keys[0] == run_admin(env, "key", keys[0])
-                ledger = run_admin(env, "find", "local test")
-                assert ids[0] in ledger and ids[1] not in ledger and keys[0] not in ledger
-                assert '"activated_at": null' in run_admin(env, "status", ids[0], "--local")
+                assert redeem(url(issued), unregistered_key(base64.b64decode(secret)), FIRST)[0] == 403
+                print("An independently generated key with a valid HMAC tag and no D1 row returned 403.")
                 formatted_key = "\u00a0" + "".join(
                     part + separator for part, separator in zip(
                         keys[0].lower().split("-"), "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u00a0",
@@ -346,8 +343,11 @@ export default {
                 print("Day 3 started with zero renewal requests. Day 8 handed off before the response, "
                       "then saved fresh dates and preserved issued_at.")
 
-                run_admin(env, "revoke", keys[0], "--local")
-                assert '"revoked_at": null' not in run_admin(env, "status", ids[0], "--local")
+                machine(admin, env, "revoke", ids[0])
+                assert machine(admin, env, "show-key", ids[0])["revoked_at"]
+                machine(admin, env, "reset", ids[0], code=6)
+                assert redeem(url(day8), keys[0], device)[0] == 403
+                assert renew_request(url(day8), stored)[0] == 403
                 day16 = day8 + timedelta(days=8)
                 assert launch_at(day16) == 42
                 spin_until(lambda: not license_file.exists())
@@ -372,7 +372,7 @@ export default {
 
                 assert qt_activate(manager, url(issued), keys[2], device, license_file, trusted) is None
                 renewable = license_file.read_bytes()
-                run_admin(env, "reset", ids[2], "--local")
+                machine(admin, env, "reset", ids[2])
                 assert renew_request(url(day8), renewable)[0] == 403
                 status, fixture = redeem(url(issued), keys[2], FIRST)
                 assert status == 200 and valid_license(fixture, FIRST, trusted).state is LicenseState.VALID
@@ -392,8 +392,14 @@ export default {
                 (evidence / "interop.json").write_text(json.dumps({
                     "public_key_hex": trusted[KID].hex(), "device_id": FIRST, "envelope": json.loads(fixture),
                 }, indent=2) + "\n", encoding="utf-8")
-                run_admin(env, "reset", ids[2], "--local")
+                machine(admin, env, "reset", ids[2])
                 assert qt_activate(manager, url(issued), keys[2], device, license_file, trusted) is None
+
+                check_throttle(admin, env, base)
+
+            network = machine(admin, env, "whoami", code=5)
+            assert "Check your internet connection" in network["error"]
+            print("With the Worker stopped, the admin CLI returned JSON exit 5 and network guidance.")
 
             day30 = issued + timedelta(days=30)
             assert valid_license(license_file.read_bytes(), device, trusted, now=day30).state is LicenseState.VALID
@@ -445,10 +451,13 @@ export default {
 def staging() -> None:
     app = QApplication([])
     manager = QNetworkAccessManager(app)
-    secret = base64.b64decode(os.environ["RCMS_STAGING_HMAC_SECRET_B64"], validate=True)
     url = os.environ["RCMS_STAGING_URL"]
     trusted = {KID: bytes.fromhex(os.environ["RCMS_STAGING_PUBLIC_KEY"])}
-    key = display_key(secret, "".join(secrets.choice(ALPHABET) for _ in range(12)))
+    env = {**os.environ, "RCMS_ADMIN_URL": url.removesuffix("/v1/activate"),
+           "RCMS_ADMIN_TOKEN": os.environ["RCMS_STAGING_ADMIN_TOKEN"]}
+    row = machine(CLI, env, "issue", "--name", "Staging verification",
+                  "--email", f"staging-{secrets.token_hex(8)}@example.test", "--workshop", "Staging verification")
+    key: str = row["key"]
     device = device_id()
     with tempfile.TemporaryDirectory(prefix="rcms-staging-") as directory:
         path = Path(directory) / "license.json"

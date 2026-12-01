@@ -1,6 +1,11 @@
+import { handleAdmin } from "./admin";
+import { object, readBody, response } from "./http";
+import { fromBase64, isKeyId, normalizeKey, validTag } from "./keys";
+
 interface Env {
   DB: D1Database;
   RATE_LIMIT: RateLimit;
+  ADMIN_RATE_LIMIT: RateLimit;
   RCMS_HMAC_SECRET_B64: string;
   RCMS_SIGNING_KEY_PKCS8_B64: string;
   RCMS_SIGNING_PUBLIC_KEYS_JSON: string;
@@ -8,16 +13,12 @@ interface Env {
   LOCAL_HTTP?: string;
 }
 
-const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const keyPattern = new RegExp("^RCMS[" + alphabet + "]{28}$");
 const encoder = new TextEncoder();
-const limit = 2048;
 const domain = "RCMS-LICENSE-V2\0";
 const validity = 30 * 24 * 60 * 60 * 1000;
-const keyIdPattern = new RegExp("^[" + alphabet + "]{12}$");
 const claim = [
   "INSERT INTO activations (key_id, device_hash, activated_at, checked_at)",
-  "SELECT ?1, ?2, ?3, ?3 WHERE NOT EXISTS (SELECT 1 FROM revocations WHERE key_id = ?1)",
+  "SELECT ?1, ?2, ?3, ?3 WHERE EXISTS (SELECT 1 FROM keys WHERE key_id = ?1 AND revoked_at IS NULL)",
   "ON CONFLICT (key_id) DO UPDATE SET checked_at = MAX(activations.checked_at, excluded.checked_at)",
   "WHERE activations.device_hash = excluded.device_hash",
   "RETURNING activated_at, checked_at",
@@ -26,17 +27,12 @@ const claim = [
 const checkIn = [
   "UPDATE activations SET checked_at = MAX(checked_at, ?3)",
   "WHERE key_id = ?1 AND device_hash = ?2",
-  "AND NOT EXISTS (SELECT 1 FROM revocations WHERE key_id = ?1)",
+  "AND EXISTS (SELECT 1 FROM keys WHERE key_id = ?1 AND revoked_at IS NULL)",
   "RETURNING activated_at, checked_at",
 ].join("\n");
 
 function isDevice(value: unknown): value is string {
   return typeof value === "string" && value.length === 64 && !/[^0-9a-f]/.test(value);
-}
-
-function object(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown> : null;
 }
 
 function fromBase64url(value: unknown): Uint8Array<ArrayBuffer> {
@@ -71,80 +67,36 @@ async function renewalIdentity(body: unknown, env: Env): Promise<{ keyId: string
     if (!fields || fields.schema_version !== 2 || fields.kid !== envelope.kid ||
         fields.product !== "rc-metastudio" || fields.edition !== "full") return null;
     const { key_id, device_id } = fields;
-    return typeof key_id === "string" && key_id.length === 12 && keyIdPattern.test(key_id) && isDevice(device_id)
+    return typeof key_id === "string" && isKeyId(key_id) && isDevice(device_id)
       ? { keyId: key_id, device: device_id } : null;
   } catch {
     return null;
   }
 }
 
-function response(status: number, body: object): Response {
-  return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-}
-
-function fromBase64(value: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-}
-
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-
-async function readBody(request: Request): Promise<unknown> {
-  if (!request.body || Number(request.headers.get("Content-Length")) > limit) {
-    throw new Error("Invalid body.");
-  }
-  const reader = request.body.getReader();
-  const body = new Uint8Array(limit);
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (size + value.length > limit) {
-        void reader.cancel().catch(() => {});
-        throw new Error("Invalid body.");
-      }
-      body.set(value, size);
-      size += value.length;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body.subarray(0, size)));
 }
 
 function fields(body: unknown): { key: string; device: string } | null {
   if (typeof body !== "object" || body === null) return null;
   const { activation_key, device_id } = body as Record<string, unknown>;
   if (typeof activation_key !== "string" || /[^\x00-\x7f]/.test(activation_key)) return null;
-  const key = activation_key.replace(/[- \t\r\n]/g, "").toUpperCase();
-  if (key.length !== 32 || !keyPattern.test(key)) return null;
+  const key = normalizeKey(activation_key);
+  if (!key) return null;
   if (!isDevice(device_id)) return null;
   return { key, device: device_id };
 }
 
-async function validTag(key: string, id: string, secret: string): Promise<boolean> {
-  const raw = fromBase64(secret);
-  if (raw.length !== 32) throw new Error("Invalid HMAC configuration.");
-  const signingKey = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", signingKey, encoder.encode("rcms-key-v1\0" + id)));
-  const expected = new Uint8Array(16);
-  const actual = encoder.encode(key.slice(16));
-  for (let index = 0; index < expected.length; index++) {
-    const bit = index * 5;
-    const offset = Math.floor(bit / 8);
-    const bits = (mac[offset] << 8) | mac[offset + 1];
-    expected[index] = alphabet.charCodeAt((bits >> (11 - (bit % 8))) & 31);
-  }
-  return crypto.subtle.timingSafeEqual(expected, actual);
-}
-
 export async function handle(request: Request, env: Env, now: Date): Promise<Response> {
   const url = new URL(request.url);
+  const localHttp = env.LOCAL_HTTP === "1" && ["127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.pathname.startsWith("/v1/admin/")) {
+    if (!localHttp && url.protocol !== "https:") return response(400, { error: "malformed" });
+    return handleAdmin(request, url.pathname.slice("/v1/admin/".length), env, now.toISOString());
+  }
   const renewing = url.pathname === "/v1/renew";
   if (!renewing && url.pathname !== "/v1/activate") return response(404, { error: "not_found" });
-  const localHttp = env.LOCAL_HTTP === "1" && ["127.0.0.1", "[::1]"].includes(url.hostname);
   if ((!localHttp && url.protocol !== "https:") || request.method !== "POST"
       || request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return response(400, { error: "malformed" });
@@ -155,7 +107,7 @@ export async function handle(request: Request, env: Env, now: Date): Promise<Res
 
   let body: unknown;
   try {
-    body = await readBody(request);
+    body = await readBody(request, 2048);
   } catch {
     return response(400, { error: "malformed" });
   }
