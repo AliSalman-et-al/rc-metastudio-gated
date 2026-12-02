@@ -363,7 +363,7 @@ def show_table(rows: list[Row], command: str, *, output: Any = None) -> None:
 def describe(row: Row, output: Any = None) -> None:
     status = {
         "active": "active (bound to a computer)",
-        "unused": "unused (not yet activated)",
+        "unused": "unused (not linked to a computer)",
         "revoked": "revoked (permanently disabled)",
     }[key_status(row)]
     print(f"Student:  {row['name']}\nEmail:    {row['email']}\nWorkshop: {row['workshop']}\n"

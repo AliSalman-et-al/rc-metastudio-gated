@@ -74,8 +74,8 @@ OFFLINE_EXPIRED = ActivationError(
 )
 INACTIVE = ActivationError(
     ErrorKind.KEY,
-    "This license is no longer active on this computer. It may have been moved or deactivated. "
-    "Enter a new key above, or email support below for help.",
+    "This license is no longer active on this computer. It may have been moved to another computer or "
+    "deactivated. Enter your key again above, or email support below for help.",
 )
 
 
