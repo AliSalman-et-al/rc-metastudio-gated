@@ -285,8 +285,9 @@ def read_students(source: Path) -> list[dict[str, str]]:
         with source.open(encoding="utf-8-sig", newline="") as file:
             reader = csv.reader(file, strict=True)
             header = [field.strip().lower() for field in next(reader, ())]
-            if set(header) != set(COLUMNS) or len(header) != len(COLUMNS):
-                raise AdminError(2, "Line 1 needs the three headers name,email,workshop. Fix the header and retry.")
+            # Extra columns (phone, affiliation...) are ignored so a sign-up sheet can be used as is.
+            if any(header.count(field) != 1 for field in COLUMNS):
+                raise AdminError(2, "Line 1 needs the headers name, email and workshop, each once. Fix the header and retry.")
             students: list[dict[str, str]] = []
             problems: list[str] = []
             line = reader.line_num + 1
@@ -296,10 +297,12 @@ def read_students(source: Path) -> list[dict[str, str]]:
                         line = reader.line_num + 1
                         continue
                     if len(values) != len(header):
-                        problems.append(f"Line {line}: expected three columns.")
+                        problems.append(f"Line {line}: expected {len(header)} columns, like the header row.")
                     else:
                         row: dict[str, str] = {}
                         for field, value in zip(header, values):
+                            if field not in COLUMNS:
+                                continue
                             try:
                                 row[field] = check_field(field, value)
                             except AdminError as error:
@@ -414,7 +417,8 @@ def issue_csv(client: Client, source: Path, output: Path, options: argparse.Name
     rows: list[Row] = []
     temporary: Path | None = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=output.parent, delete=False) as file:
+        # The BOM makes Excel read the file as UTF-8 instead of the ANSI code page, keeping non-ASCII names intact.
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="", dir=output.parent, delete=False) as file:
             temporary = Path(file.name)
             fields = (*COLUMNS, "key", "status")
             writer = csv.DictWriter(file, fieldnames=fields)
@@ -755,7 +759,7 @@ def parse() -> argparse.Namespace:
     issue.add_argument("--name", help="Student full name (1-100 chars). Use with --email and --workshop.")
     issue.add_argument("--email", help="Student email address. Use with --name and --workshop.")
     issue.add_argument("--workshop", help="Workshop label, e.g. 'March 2026' (1-80 chars).")
-    issue.add_argument("--csv", help="Path to UTF-8 CSV with headers: name,email,workshop.")
+    issue.add_argument("--csv", help="Path to UTF-8 CSV with headers name,email,workshop (other columns are ignored).")
     issue.add_argument("--out", help="Output CSV path (default: <input-stem>-keys.csv next to --csv).")
     find = sub.add_parser("find", parents=[flags], help="Search keys by name, email, workshop, or key ID.")
     find.add_argument("text", help="Case-insensitive substring to match (1-254 chars).")

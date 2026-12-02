@@ -81,8 +81,8 @@ def students(base_url: str, env: dict[str, str], scratch: Path, evidence: Path) 
     machine(first_cli, env, "show-key", "unknown@example.test", code=4)
 
     source = scratch / "students.csv"
-    source.write_text("NaMe,EMAIL,Workshop\nGrace Student,grace@example.test,March 2026\n\n,,\n"
-                      "Lin Student,lin@example.test,March 2026\n", encoding="utf-8-sig")
+    source.write_text("NaMe,EMAIL,Phone,Workshop\nGrace Student,grace@example.test,0300 1234567,March 2026\n\n,,,\n"
+                      "Lin Student,lin@example.test,,March 2026\n", encoding="utf-8-sig")
     output = source.with_name("students-keys.csv")
     bulk = cli(first_cli, env, "--json", "--no-input", "issue", "--csv", str(source))
     assert bulk.returncode == 0, bulk.stderr
@@ -102,7 +102,8 @@ def students(base_url: str, env: dict[str, str], scratch: Path, evidence: Path) 
         (row["key"], "existing") for row in batch["rows"]
     ]
     shutil.copyfile(retry_path, evidence / "students-keys-rerun.csv")
-    with retry_path.open(encoding="utf-8", newline="") as file:
+    assert retry_path.read_bytes().startswith(b"\xef\xbb\xbfname,email,workshop,key,status\r\n")
+    with retry_path.open(encoding="utf-8-sig", newline="") as file:
         assert [row["status"] for row in csv.DictReader(file)] == ["existing", "existing"]
     declined = cli(first_cli, env, "--json", "--no-input", "issue", "--csv", str(source))
     assert declined.returncode == 2 and json.loads(declined.stdout)["code"] == 2
