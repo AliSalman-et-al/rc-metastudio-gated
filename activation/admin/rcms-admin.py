@@ -31,15 +31,16 @@ if sys.version_info < (3, 10):
     raise SystemExit(2)
 
 
-# Set the deployed Worker origin and the student download link before distribution.
+# The deployed Worker origin and student download link.
 PRODUCTION_URL = "https://rcms-activation.dev-rconsultancy.workers.dev"
-DOWNLOAD_URL = "[insert the RC MetaStudio download link]"
+DOWNLOAD_URL = "https://drive.google.com/drive/folders/18JpGM1Iyk2NNt49QoPePcm_pMQv_sJ48"
 EMAIL_BODY = """Hi {name},
 
 Your RC MetaStudio license key is:
 {key}
 
-1. Download RC MetaStudio from {download_url}.
+1. Download RC MetaStudio from this link:
+   {download_url}
 2. Open RC MetaStudio and paste this key when asked to activate.
 
 Each key activates one computer. If you move to a new computer or need help, email contactresearchconsultancy@gmail.com.

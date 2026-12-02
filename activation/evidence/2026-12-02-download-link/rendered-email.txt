@@ -1,0 +1,13 @@
+To: guided@example.com
+Subject: Your RC MetaStudio license key
+
+Hi Guided Student,
+
+Your RC MetaStudio license key is:
+EXAMPLE-LICENSE-KEY
+
+1. Download RC MetaStudio from this link:
+   https://drive.google.com/drive/folders/18JpGM1Iyk2NNt49QoPePcm_pMQv_sJ48
+2. Open RC MetaStudio and paste this key when asked to activate.
+
+Each key activates one computer. If you move to a new computer or need help, email help@example.com.
